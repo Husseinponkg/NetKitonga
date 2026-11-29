@@ -34,11 +34,6 @@ class TenantLogin(BaseModel):
     email: EmailStr
     password: str = Field(..., min_length=1, max_length=128)
 
-    @field_validator("password")
-    @classmethod
-    def _validate_password(cls, v: str) -> str:
-        return sanitize_string(v)
-
 
 class TenantUpdate(BaseModel):
     business_name: str = Field(..., min_length=2, max_length=100)
