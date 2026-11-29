@@ -112,7 +112,8 @@ class AdminController:
                         (sanitize_string(name), email, hashed_password, encrypted_phone),
                     )
                 except Exception:
-                    # phone_number column may not exist yet; insert without it
+                    # phone_number column may not exist yet; rollback and retry without it
+                    await conn.rollback()
                     await cursor.execute(
                         "INSERT INTO admins (name, email, password_hash) VALUES (%s, %s, %s) RETURNING id;",
                         (sanitize_string(name), email, hashed_password),

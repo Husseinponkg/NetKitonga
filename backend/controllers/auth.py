@@ -30,7 +30,8 @@ class AuthController:
                         (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, encrypted_phone, "pending", "trial")
                     )
                 except Exception:
-                    # phone_number column may not exist yet; insert without it
+                    # phone_number column may not exist yet; rollback and retry without it
+                    await conn.rollback()
                     try:
                         await cursor.execute(
                             "INSERT INTO tenants (business_name, system_name, email, password_hash, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s)",
