@@ -375,6 +375,11 @@ class AdminController:
                             FROM subscription_payments
                             WHERE status = 'completed'
                         ), 0)
+                        + COALESCE((
+                            SELECT SUM(amount)
+                            FROM sms_purchases
+                            WHERE status = 'completed'
+                        ), 0)
                         - COALESCE((
                             SELECT SUM(gross_amount)
                             FROM system_cashouts

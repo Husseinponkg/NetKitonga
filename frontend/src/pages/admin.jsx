@@ -683,11 +683,13 @@ function Admin() {
                                 </div>
                                 <div className="card" style={{ marginTop: 16 }}>
                                     <h3 style={{ marginTop: 0 }}>Withdraw NetKitonga Earnings</h3>
-                                    <p>
-                                        Enter the gross amount to debit from recorded earnings. AzamPay’s 1.1% fee is estimated
-                                        from that amount and deducted before the payout. Confirm settled funds are available in
-                                        the AzamPay disbursement account; collection funds may need settlement first.
-                                    </p>
+                                     <p>
+                                         Enter the gross amount to debit from recorded earnings. This includes withdrawal
+                                         commissions, completed subscription payments, and SMS credit purchases. AzamPay’s
+                                         1.1% fee is estimated from that amount and deducted before the payout. Confirm
+                                         settled funds are available in the AzamPay disbursement account; collection funds
+                                         may need settlement first.
+                                     </p>
                                     <form onSubmit={handleSystemCashout} style={{ display: "grid", gap: 10, maxWidth: 560 }}>
                                         <input
                                             className="form-input"
