@@ -301,18 +301,38 @@ async def terminate_session(payload: SessionTerminateRequest):
 async def update_tenant_status_post(payload: TenantUpdateRequest):
     return await admin_controller.update_tenant_status(payload.tenant_id, payload.status)
 
+@router.put("/tenants/status", dependencies=[Depends(verify_admin)])
+async def update_tenant_status_put(payload: TenantUpdateRequest):
+    return await admin_controller.update_tenant_status(payload.tenant_id, payload.status)
+
 @router.post("/routers/status", dependencies=[Depends(verify_admin)])
 async def update_router_status_post(payload: RouterUpdateRequest):
+    return await admin_controller.update_router_status(payload.router_id, payload.status)
+
+@router.put("/routers/status", dependencies=[Depends(verify_admin)])
+async def update_router_status_put(payload: RouterUpdateRequest):
     return await admin_controller.update_router_status(payload.router_id, payload.status)
 
 @router.post("/packages/status", dependencies=[Depends(verify_admin)])
 async def update_package_status_post(payload: PackageUpdateRequest):
     return await admin_controller.update_package_status(payload.package_id, payload.status)
 
+@router.put("/packages/status", dependencies=[Depends(verify_admin)])
+async def update_package_status_put(payload: PackageUpdateRequest):
+    return await admin_controller.update_package_status(payload.package_id, payload.status)
+
 @router.post("/vouchers/status", dependencies=[Depends(verify_admin)])
 async def update_voucher_status_post(payload: VoucherUpdateRequest):
     return await admin_controller.update_voucher_status(payload.voucher_id, payload.status)
 
+@router.put("/vouchers/status", dependencies=[Depends(verify_admin)])
+async def update_voucher_status_put(payload: VoucherUpdateRequest):
+    return await admin_controller.update_voucher_status(payload.voucher_id, payload.status)
+
 @router.post("/payments/status", dependencies=[Depends(verify_admin)])
 async def update_payment_status_post(payload: PaymentUpdateRequest):
+    return await admin_controller.update_payment_status(payload.payment_id, payload.status)
+
+@router.put("/payments/status", dependencies=[Depends(verify_admin)])
+async def update_payment_status_put(payload: PaymentUpdateRequest):
     return await admin_controller.update_payment_status(payload.payment_id, payload.status)

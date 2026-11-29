@@ -49,9 +49,27 @@ function Admin() {
     const [admins, setAdmins] = useState([]);
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
-    const [adminUser, setAdminUser] = useState(null);
-    const [adminToken, setAdminToken] = useState(null);
-    const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
+    const [adminUser, setAdminUser] = useState(() => {
+        try {
+            return JSON.parse(localStorage.getItem("adminUser") || "null");
+        } catch {
+            return null;
+        }
+    });
+    const [adminToken, setAdminToken] = useState(() => {
+        try {
+            return localStorage.getItem("adminToken") || null;
+        } catch {
+            return null;
+        }
+    });
+    const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(() => {
+        try {
+            return !!localStorage.getItem("adminToken");
+        } catch {
+            return false;
+        }
+    });
     const [newAdmin, setNewAdmin] = useState({ name: "", email: "", password: "" });
     const [newAdminErrors, setNewAdminErrors] = useState({ name: "", email: "", password: "" });
     const [sidebarOpen, setSidebarOpen] = useState(false);
