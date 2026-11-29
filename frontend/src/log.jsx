@@ -40,6 +40,7 @@ function Login() {
     const navigate = useNavigate();
     const [email, setEmail] = useState("");
     const [password, setPassword] = useState("");
+    const [passwordStrength, setPasswordStrength] = useState(0);
     const [businessName, setBusinessName] = useState("");
     const [systemName, setSystemName] = useState("");
     const [phoneNumber, setPhoneNumber] = useState("");
@@ -85,6 +86,10 @@ function Login() {
                 }
                 if (!/\d/.test(password)) {
                     errors.password = "Password must contain at least one digit";
+                    hasError = true;
+                }
+                if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+                    errors.password = "Password must contain at least one special character";
                     hasError = true;
                 }
             }
@@ -205,6 +210,10 @@ function Login() {
             }
             if (!/\d/.test(password)) {
                 regErrors.password = "Password must contain at least one digit";
+                hasRegError = true;
+            }
+            if (!/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(password)) {
+                regErrors.password = "Password must contain at least one special character (!@#$%^&* etc.)";
                 hasRegError = true;
             }
         }
@@ -716,7 +725,8 @@ function Login() {
                                 {loginErrors.password && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{loginErrors.password}</span>}
                                 <span style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem", marginTop: "4px", display: "block" }}>
                                     • 8+ characters<br />
-                                    • Uppercase + lowercase + digit
+                                    • Uppercase + lowercase + digit<br />
+                                    • Special character (!@#$%^&*)
                                 </span>
                             </div>
 
@@ -798,7 +808,16 @@ function Login() {
                                     placeholder="••••••••"
                                     value={password}
                                     onChange={(e) => {
-                                        setPassword(e.target.value);
+                                        const val = e.target.value;
+                                        setPassword(val);
+                                        // Compute password strength percentage
+                                        let strength = 0;
+                                        if (val.length >= 8) strength += 25;
+                                        if (/[A-Z]/.test(val)) strength += 25;
+                                        if (/[a-z]/.test(val)) strength += 25;
+                                        if (/\d/.test(val)) strength += 12.5;
+                                        if (/[!@#$%^&*()_+\-=\[\]{};':"\\|,.<>\/?]/.test(val)) strength += 12.5;
+                                        setPasswordStrength(Math.min(strength, 100));
                                         if (registerErrors.password) setRegisterErrors({ ...registerErrors, password: "" });
                                     }}
                                     required
@@ -806,7 +825,14 @@ function Login() {
                                 {registerErrors.password && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.password}</span>}
                                 <div style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem", marginTop: "4px", display: "block" }}>
                                     • 8+ characters<br />
-                                    • Uppercase + lowercase + digit
+                                    • Uppercase + lowercase + digit<br />
+                                    • Special character (!@#$%^&*)
+                                </div>
+                                <div style={{ width: "100%", height: "6px", background: "rgba(255,255,255,0.1)", borderRadius: "3px", marginTop: "6px", overflow: "hidden" }}>
+                                    <div style={{ width: `${passwordStrength}%`, height: "100%", background: passwordStrength < 50 ? "#ff6b6b" : passwordStrength < 75 ? "#ffb347" : "#4ade80", borderRadius: "3px", transition: "width 0.3s ease" }}></div>
+                                </div>
+                                <div style={{ color: "rgba(255,255,255,0.5)", fontSize: "0.65rem", marginTop: "2px", textAlign: "right" }}>
+                                    Strength: {passwordStrength}%
                                 </div>
                             </div>
 
