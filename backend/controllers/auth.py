@@ -20,10 +20,17 @@ class AuthController:
 
                 hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
                 encrypted_phone = encrypt_value(phone_number) if phone_number else None
-                await cursor.execute(
-                    "INSERT INTO tenants (business_name, system_name, email, password_hash, phone_number, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
-                    (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, encrypted_phone, "pending", "trial")
-                )
+                try:
+                    await cursor.execute(
+                        "INSERT INTO tenants (business_name, system_name, email, password_hash, phone_number, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                        (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, encrypted_phone, "pending", "trial")
+                    )
+                except Exception:
+                    # phone_number column may not exist yet; insert without it
+                    await cursor.execute(
+                        "INSERT INTO tenants (business_name, system_name, email, password_hash, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s)",
+                        (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, "pending", "trial")
+                    )
 
             await conn.commit()
             return {"message": "User registered successfully"}
@@ -34,16 +41,27 @@ class AuthController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
-                await cursor.execute(
-                    "SELECT id, email, password_hash, business_name, phone_number, status FROM tenants WHERE email = %s",
-                    (email,)
-                )
-                user = await cursor.fetchone()
+                phone_number = None
+                try:
+                    await cursor.execute(
+                        "SELECT id, email, password_hash, business_name, phone_number, status FROM tenants WHERE email = %s",
+                        (email,),
+                    )
+                    user = await cursor.fetchone()
+                    if user:
+                        user_id, user_email, stored_hash, business_name, phone_number, status = user
+                except Exception:
+                    # phone_number column may not exist yet; retry without it
+                    await cursor.execute(
+                        "SELECT id, email, password_hash, business_name, status FROM tenants WHERE email = %s",
+                        (email,),
+                    )
+                    user = await cursor.fetchone()
+                    if user:
+                        user_id, user_email, stored_hash, business_name, status = user
 
                 if not user:
                     return {"message": "Invalid email or password"}
-
-                user_id, user_email, stored_hash, business_name, phone_number, status = user
 
                 if str(status or "").lower() != "active":
                     return {"message": "Account pending admin approval"}
@@ -60,8 +78,8 @@ class AuthController:
                             "id": user_id,
                             "email": user_email,
                             "business_name": business_name,
-                            "phone_number": decrypt_value(phone_number) if phone_number else None
-                        }
+                            "phone_number": decrypt_value(phone_number) if phone_number else None,
+                        },
                     }
 
                 return {"message": "Invalid email or password"}
