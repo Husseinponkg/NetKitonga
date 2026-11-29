@@ -85,6 +85,16 @@ function Admin() {
             headers["Authorization"] = `Bearer ${adminToken}`;
         }
         const res = await fetch(`${API_BASE_URL}${url}`, { ...options, headers });
+
+        // Handle session expired (401)
+        if (res.status === 401) {
+            const data = await res.json().catch(() => ({}));
+            if (data.detail && data.detail.includes("Session expired")) {
+                logoutAdmin();
+                navigate("/admin");
+            }
+        }
+
         return res;
     };
 
@@ -120,6 +130,7 @@ function Admin() {
             localStorage.removeItem("adminToken");
             localStorage.removeItem("adminUser");
         } catch {}
+        navigate("/admin");
     };
 
     // Restore admin session from localStorage on mount

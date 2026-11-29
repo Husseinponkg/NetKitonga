@@ -18,6 +18,7 @@ import logging
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from utils.session_middleware import SessionTimeoutMiddleware
 
 from backend.routes.admin import router as admin_router
 from backend.routes.Auth import router as auth_router
@@ -94,6 +95,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Session timeout middleware: 5 minutes inactivity → 401
+app.add_middleware(SessionTimeoutMiddleware)
 
 FRONTEND_BUILD_DIR = ROOT_DIR / "frontend" / "dist"
 
