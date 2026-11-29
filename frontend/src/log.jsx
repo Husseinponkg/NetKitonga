@@ -79,6 +79,9 @@ function Login() {
                 if (data.admin) {
                     localStorage.setItem("adminUser", JSON.stringify(data.admin));
                 }
+                if (data.token) {
+                    localStorage.setItem("adminToken", data.token);
+                }
                 navigate("/admin");
             } else {
                 if (data.user) {
