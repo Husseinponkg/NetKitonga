@@ -1,12 +1,12 @@
 import time
-from collections import defaultdict
 from typing import Any
-from fastapi import Request, HTTPException, status
+from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse
 
 # ---------------------------------------------------------------------------
-# In-memory session store: session_key -> {last_activity: float}
-# Session keys: f"admin:{admin_id}" or f"tenant:{tenant_id}"
+# In-memory session store: session_key -> last_activity timestamp (float)
+# Session keys are the raw Bearer token strings.
 # ---------------------------------------------------------------------------
 SESSION_TTL_SECONDS = 5 * 60  # 5 minutes of inactivity
 _session_activity: dict[str, float] = {}
@@ -18,21 +18,11 @@ def _session_key(request: Request) -> str | None:
     if not auth.startswith("Bearer "):
         return None
     token = auth[len("Bearer "):].strip()
-    if not token:
-        return None
-    return token
-
-
-def is_session_expired(session_key: str) -> bool:
-    """Check if a session has been inactive for more than TTL seconds."""
-    last = _session_activity.get(session_key)
-    if last is None:
-        return True
-    return (time.time() - last) > SESSION_TTL_SECONDS
+    return token or None
 
 
 def touch_session(session_key: str) -> None:
-    """Update session last_activity timestamp."""
+    """Record/update last_activity for a session."""
     _session_activity[session_key] = time.time()
 
 
@@ -41,13 +31,25 @@ def invalidate_session(session_key: str) -> None:
     _session_activity.pop(session_key, None)
 
 
+def is_session_expired(session_key: str) -> bool:
+    """Check if a session has been inactive for more than TTL seconds.
+
+    A session that has never been touched is treated as valid (it gets
+    touched on its first authenticated request).
+    """
+    last = _session_activity.get(session_key)
+    if last is None:
+        return False  # New session; touch on first request
+    return (time.time() - last) > SESSION_TTL_SECONDS
+
+
 class SessionTimeoutMiddleware(BaseHTTPMiddleware):
     """
     Middleware that enforces session timeout based on inactivity.
 
     For authenticated requests (Authorization: Bearer <token>), checks whether
     the session has been inactive for more than SESSION_TTL_SECONDS (5 minutes).
-    If expired, returns HTTP 401 so the frontend can redirect to login.
+    If expired, returns HTTP 401 JSON so the frontend can redirect to login.
 
     On valid authenticated requests, touches the session (updates last_activity).
     """
@@ -72,9 +74,9 @@ class SessionTimeoutMiddleware(BaseHTTPMiddleware):
             if session_key:
                 if is_session_expired(session_key):
                     invalidate_session(session_key)
-                    raise HTTPException(
-                        status_code=status.HTTP_401_UNAUTHORIZED,
-                        detail="Session expired due to inactivity. Please log in again.",
+                    return JSONResponse(
+                        status_code=401,
+                        content={"detail": "Session expired due to inactivity. Please log in again."},
                         headers={"WWW-Authenticate": "Bearer"},
                     )
                 # Touch session on valid authenticated request
@@ -99,3 +101,8 @@ def cleanup_expired_sessions() -> int:
 def get_session_count() -> int:
     """Return current number of active sessions."""
     return len(_session_activity)
+
+
+def ensure_session_touched(session_key: str) -> None:
+    """Mark a session as recently active (call after successful login)."""
+    touch_session(session_key)
