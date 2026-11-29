@@ -23,8 +23,11 @@ async def register(request: Request, tenant: TenantRegister) -> dict:
         tenant.password,
         tenant.phone_number,
     )
-    if "already exists" in result.get("message", ""):
-        raise HTTPException(status_code=400, detail=result["message"])
+    message = result.get("message", "")
+    if "already exists" in message:
+        raise HTTPException(status_code=400, detail=message)
+    if message != "User registered successfully":
+        raise HTTPException(status_code=400, detail=message)
     return result
 
 
