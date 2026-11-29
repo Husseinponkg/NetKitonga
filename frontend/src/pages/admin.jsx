@@ -104,6 +104,7 @@ function Admin() {
                 localStorage.setItem("adminToken", data.token);
                 localStorage.setItem("adminUser", JSON.stringify(data.admin));
             } catch {}
+            navigate("/admin");
             return true;
         }
         setMessage(data.detail || data.message || "Admin login failed");
