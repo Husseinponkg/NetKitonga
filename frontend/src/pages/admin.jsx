@@ -53,6 +53,7 @@ function Admin() {
     const [adminToken, setAdminToken] = useState(null);
     const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
     const [newAdmin, setNewAdmin] = useState({ name: "", email: "", password: "" });
+    const [newAdminErrors, setNewAdminErrors] = useState({ name: "", email: "", password: "" });
     const [sidebarOpen, setSidebarOpen] = useState(false);
     const [loginEmail, setLoginEmail] = useState("");
     const [loginPassword, setLoginPassword] = useState("");
@@ -350,6 +351,44 @@ function Admin() {
     const handleCreateAdmin = async (e) => {
         e.preventDefault();
         setMessage("");
+
+        // Frontend validation rules (match backend)
+        const errors = { name: "", email: "", password: "" };
+        let hasError = false;
+
+        if (!newAdmin.name || newAdmin.name.trim().length < 2) {
+            errors.name = "Name must be at least 2 characters";
+            hasError = true;
+        }
+        if (!newAdmin.email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(newAdmin.email)) {
+            errors.email = "Enter a valid email address";
+            hasError = true;
+        }
+        if (!newAdmin.password) {
+            errors.password = "Password is required";
+            hasError = true;
+        } else {
+            if (newAdmin.password.length < 8) {
+                errors.password = "Password must be at least 8 characters";
+                hasError = true;
+            }
+            if (!/[A-Z]/.test(newAdmin.password)) {
+                errors.password = "Password must contain at least one uppercase letter";
+                hasError = true;
+            }
+            if (!/[a-z]/.test(newAdmin.password)) {
+                errors.password = "Password must contain at least one lowercase letter";
+                hasError = true;
+            }
+            if (!/\d/.test(newAdmin.password)) {
+                errors.password = "Password must contain at least one digit";
+                hasError = true;
+            }
+        }
+
+        setNewAdminErrors(errors);
+        if (hasError) return;
+
         try {
             const res = await adminFetch("/admin/admins", {
                 method: "POST",
@@ -359,6 +398,7 @@ function Admin() {
             if (!res.ok) throw new Error(data.detail || data.message || "Failed to create admin");
             setMessage(data.message || "Admin created successfully");
             setNewAdmin({ name: "", email: "", password: "" });
+            setNewAdminErrors({ name: "", email: "", password: "" });
             loadAdmins();
         } catch (err) {
             setMessage(err.message);
@@ -465,6 +505,7 @@ function Admin() {
                 .msg.error { background: rgba(229,9,20,0.1); border: 1px solid rgba(229,9,20,0.3); color: #ff5252; }
                 .form-input { padding: 10px 12px; border-radius: 6px; border: 1px solid #1a1a1a; background: #0d0d0d; color: #fff; font-size: 0.85rem; }
                 .form-input:focus { outline: none; border-color: #e50914; }
+                .form-input.error { border-color: #ff5252; }
                 .hamburger { display: none; background: none; border: none; color: #fff; font-size: 1.5rem; cursor: pointer; padding: 8px; position: fixed; top: 10px; left: 10px; z-index: 100; }
                 .sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.5); z-index: 98; }
                 .table-wrapper { overflow-x: auto; -webkit-overflow-scrolling: touch; }
@@ -890,10 +931,58 @@ function Admin() {
                 {section === "admins" && (
                     <div className="card">
                         <h3 style={{ marginTop: 0 }}>Admin Accounts</h3>
-                        <form onSubmit={handleCreateAdmin} style={{ marginBottom: 16, display: "grid", gap: 10, gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))" }}>
-                            <input className="form-input" placeholder="Name" value={newAdmin.name} onChange={(e) => setNewAdmin({ ...newAdmin, name: e.target.value })} required />
-                            <input className="form-input" placeholder="Email" type="email" value={newAdmin.email} onChange={(e) => setNewAdmin({ ...newAdmin, email: e.target.value })} required />
-                            <input className="form-input" placeholder="Password" type="password" value={newAdmin.password} onChange={(e) => setNewAdmin({ ...newAdmin, password: e.target.value })} required />
+                        <form onSubmit={handleCreateAdmin} style={{ marginBottom: 16, display: "grid", gap: 8, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                <label style={{ fontSize: "0.75rem", fontWeight: 600, color: "rgba(255,255,255,0.7)" }}>Name</label>
+                                <input
+                                    className={`form-input ${newAdminErrors.name ? "error" : ""}`}
+                                    placeholder="Name (min 2 chars)"
+                                    value={newAdmin.name}
+                                    onChange={(e) => {
+                                        setNewAdmin({ ...newAdmin, name: e.target.value });
+                                        if (newAdminErrors.name) setNewAdminErrors({ ...newAdminErrors, name: "" });
+                                    }}
+                                    required
+                                />
+                                {newAdminErrors.name && <span style={{ color: "#ff6b6b", fontSize: "0.7rem" }}>{newAdminErrors.name}</span>}
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                <label style={{ fontSize: "0.75rem", fontWeight: 600, color: "rgba(255,255,255,0.7)" }}>Email</label>
+                                <input
+                                    className={`form-input ${newAdminErrors.email ? "error" : ""}`}
+                                    type="email"
+                                    placeholder="you@example.com"
+                                    value={newAdmin.email}
+                                    onChange={(e) => {
+                                        setNewAdmin({ ...newAdmin, email: e.target.value });
+                                        if (newAdminErrors.email) setNewAdminErrors({ ...newAdminErrors, email: "" });
+                                    }}
+                                    required
+                                />
+                                {newAdminErrors.email && <span style={{ color: "#ff6b6b", fontSize: "0.7rem" }}>{newAdminErrors.email}</span>}
+                                <span style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem" }}>Valid email required</span>
+                            </div>
+                            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                                <label style={{ fontSize: "0.75rem", fontWeight: 600, color: "rgba(255,255,255,0.7)" }}>Password</label>
+                                <input
+                                    className={`form-input ${newAdminErrors.password ? "error" : ""}`}
+                                    type="password"
+                                    placeholder="••••••••"
+                                    value={newAdmin.password}
+                                    onChange={(e) => {
+                                        setNewAdmin({ ...newAdmin, password: e.target.value });
+                                        if (newAdminErrors.password) setNewAdminErrors({ ...newAdminErrors, password: "" });
+                                    }}
+                                    required
+                                />
+                                {newAdminErrors.password && <span style={{ color: "#ff6b6b", fontSize: "0.7rem" }}>{newAdminErrors.password}</span>}
+                                <div style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem" }}>
+                                    • 8+ characters<br />
+                                    • At least one uppercase<br />
+                                    • At least one lowercase<br />
+                                    • At least one digit
+                                </div>
+                            </div>
                             <button type="submit" className="btn">Create Admin</button>
                         </form>
                         {admins.length === 0 ? <p style={{ color: "rgba(255,255,255,0.4)" }}>No admins found.</p> : (
