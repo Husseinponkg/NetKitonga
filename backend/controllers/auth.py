@@ -18,7 +18,11 @@ class AuthController:
                 if existing_user:
                     return {"message": "A tenant with this email already exists"}
 
-                hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
+                try:
+                    hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
+                except Exception as e:
+                    return {"message": f"Password hashing failed: {str(e)}"}
+
                 encrypted_phone = encrypt_value(phone_number) if phone_number else None
                 try:
                     await cursor.execute(
@@ -27,13 +31,18 @@ class AuthController:
                     )
                 except Exception:
                     # phone_number column may not exist yet; insert without it
-                    await cursor.execute(
-                        "INSERT INTO tenants (business_name, system_name, email, password_hash, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s)",
-                        (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, "pending", "trial")
-                    )
+                    try:
+                        await cursor.execute(
+                            "INSERT INTO tenants (business_name, system_name, email, password_hash, status, subscription_status) VALUES (%s, %s, %s, %s, %s, %s)",
+                            (sanitize_string(business_name), sanitize_string(system_name), email, hashed_password, "pending", "trial")
+                        )
+                    except Exception as e:
+                        return {"message": f"Database insert failed: {str(e)}"}
 
             await conn.commit()
             return {"message": "User registered successfully"}
+        except Exception as e:
+            return {"message": f"Registration failed: {str(e)}"}
         finally:
             await conn.close()
 
