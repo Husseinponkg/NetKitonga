@@ -51,11 +51,50 @@ function Login() {
     const [acceptedPrivacy, setAcceptedPrivacy] = useState(false);
     const [acceptedTerms, setAcceptedTerms] = useState(false);
     const [acceptedRefund, setAcceptedRefund] = useState(false);
+    const [loginErrors, setLoginErrors] = useState({ email: "", password: "" });
+    const [registerErrors, setRegisterErrors] = useState({ businessName: "", systemName: "", email: "", password: "", confirmPassword: "", phoneNumber: "" });
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setLoading(true);
         setError(null);
+
+        // Frontend validation rules (match backend)
+        const errors = { email: "", password: "" };
+        let hasError = false;
+
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            errors.email = "Enter a valid email address";
+            hasError = true;
+        }
+        if (!password) {
+            errors.password = "Password is required";
+            hasError = true;
+        } else {
+            if (password.length < 8) {
+                errors.password = "Password must be at least 8 characters";
+                hasError = true;
+            } else {
+                if (!/[A-Z]/.test(password)) {
+                    errors.password = "Password must contain at least one uppercase letter";
+                    hasError = true;
+                }
+                if (!/[a-z]/.test(password)) {
+                    errors.password = "Password must contain at least one lowercase letter";
+                    hasError = true;
+                }
+                if (!/\d/.test(password)) {
+                    errors.password = "Password must contain at least one digit";
+                    hasError = true;
+                }
+            }
+        }
+
+        setLoginErrors(errors);
+        if (hasError) {
+            setLoading(false);
+            return;
+        }
 
         try {
             const isAdmin = loginType === "admin";
@@ -128,6 +167,58 @@ function Login() {
 
         if (password !== confirmPassword) {
             setError("Passwords do not match");
+            setLoading(false);
+            return;
+        }
+
+        // Frontend validation rules (match backend)
+        const regErrors = { businessName: "", systemName: "", email: "", password: "", confirmPassword: "", phoneNumber: "" };
+        let hasRegError = false;
+
+        if (!businessName || businessName.trim().length < 2) {
+            regErrors.businessName = "Business name must be at least 2 characters";
+            hasRegError = true;
+        }
+        if (!systemName || systemName.trim().length < 2) {
+            regErrors.systemName = "System name must be at least 2 characters";
+            hasRegError = true;
+        }
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+            regErrors.email = "Enter a valid email address";
+            hasRegError = true;
+        }
+        if (!password) {
+            regErrors.password = "Password is required";
+            hasRegError = true;
+        } else {
+            if (password.length < 8) {
+                regErrors.password = "Password must be at least 8 characters";
+                hasRegError = true;
+            }
+            if (!/[A-Z]/.test(password)) {
+                regErrors.password = "Password must contain at least one uppercase letter";
+                hasRegError = true;
+            }
+            if (!/[a-z]/.test(password)) {
+                regErrors.password = "Password must contain at least one lowercase letter";
+                hasRegError = true;
+            }
+            if (!/\d/.test(password)) {
+                regErrors.password = "Password must contain at least one digit";
+                hasRegError = true;
+            }
+        }
+        if (password !== confirmPassword) {
+            regErrors.confirmPassword = "Passwords do not match";
+            hasRegError = true;
+        }
+        if (phoneNumber && phoneNumber.trim() && !/^\+?\d{7,15}$/.test(phoneNumber.trim().replace(/\s/g, ""))) {
+            regErrors.phoneNumber = "Enter a valid phone number (7-15 digits)";
+            hasRegError = true;
+        }
+
+        setRegisterErrors(regErrors);
+        if (hasRegError) {
             setLoading(false);
             return;
         }
@@ -318,6 +409,15 @@ function Login() {
                     color: #ffffff;
                     transition: all 0.3s ease;
                     outline: none;
+                }
+
+                .form-input.error {
+                    border-color: #ff5252;
+                }
+
+                .form-input.error:focus {
+                    border-color: #ff5252;
+                    box-shadow: 0 0 0 3px rgba(255, 82, 82, 0.2);
                 }
 
                 .input-with-icon {
@@ -585,25 +685,39 @@ function Login() {
                             <div className="form-group">
                                 <label htmlFor="email">Email</label>
                                 <input
+                                    className={`form-input ${loginErrors.email ? "error" : ""}`}
                                     id="email"
                                     type="email"
                                     placeholder="you@example.com"
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    onChange={(e) => {
+                                        setEmail(e.target.value);
+                                        if (loginErrors.email) setLoginErrors({ ...loginErrors, email: "" });
+                                    }}
                                     required
                                 />
+                                {loginErrors.email && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{loginErrors.email}</span>}
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="password">Password</label>
                                 <input
+                                    className={`form-input ${loginErrors.password ? "error" : ""}`}
                                     id="password"
                                     type="password"
                                     placeholder="••••••••"
                                     value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
+                                    onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        if (loginErrors.password) setLoginErrors({ ...loginErrors, password: "" });
+                                    }}
                                     required
                                 />
+                                {loginErrors.password && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{loginErrors.password}</span>}
+                                <span style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem", marginTop: "4px", display: "block" }}>
+                                    • 8+ characters<br />
+                                    • Uppercase + lowercase + digit
+                                </span>
                             </div>
 
                             <button
@@ -626,61 +740,91 @@ function Login() {
                             <div className="form-group">
                                 <label htmlFor="businessName">Business Name</label>
                                 <input
+                                    className={`form-input ${registerErrors.businessName ? "error" : ""}`}
                                     id="businessName"
                                     type="text"
                                     placeholder="Your Business Name"
                                     value={businessName}
-                                    onChange={(e) => setBusinessName(e.target.value)}
+                                    onChange={(e) => {
+                                        setBusinessName(e.target.value);
+                                        if (registerErrors.businessName) setRegisterErrors({ ...registerErrors, businessName: "" });
+                                    }}
                                     required
                                 />
+                                {registerErrors.businessName && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.businessName}</span>}
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="systemName">System Name</label>
                                 <input
+                                    className={`form-input ${registerErrors.systemName ? "error" : ""}`}
                                     id="systemName"
                                     type="text"
                                     placeholder="My Hotspot"
                                     value={systemName}
-                                    onChange={(e) => setSystemName(e.target.value)}
+                                    onChange={(e) => {
+                                        setSystemName(e.target.value);
+                                        if (registerErrors.systemName) setRegisterErrors({ ...registerErrors, systemName: "" });
+                                    }}
                                     required
                                 />
+                                {registerErrors.systemName && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.systemName}</span>}
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="regEmail">Email</label>
                                 <input
+                                    className={`form-input ${registerErrors.email ? "error" : ""}`}
                                     id="regEmail"
                                     type="email"
                                     placeholder="you@example.com"
                                     value={email}
-                                    onChange={(e) => setEmail(e.target.value)}
+                                    onChange={(e) => {
+                                        setEmail(e.target.value);
+                                        if (registerErrors.email) setRegisterErrors({ ...registerErrors, email: "" });
+                                    }}
                                     required
                                 />
+                                {registerErrors.email && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.email}</span>}
+                                <span style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem", marginTop: "4px", display: "block" }}>Valid email required</span>
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="regPassword">Password</label>
                                 <input
+                                    className={`form-input ${registerErrors.password ? "error" : ""}`}
                                     id="regPassword"
                                     type="password"
                                     placeholder="••••••••"
                                     value={password}
-                                    onChange={(e) => setPassword(e.target.value)}
+                                    onChange={(e) => {
+                                        setPassword(e.target.value);
+                                        if (registerErrors.password) setRegisterErrors({ ...registerErrors, password: "" });
+                                    }}
                                     required
                                 />
+                                {registerErrors.password && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.password}</span>}
+                                <div style={{ color: "rgba(255,255,255,0.35)", fontSize: "0.65rem", marginTop: "4px", display: "block" }}>
+                                    • 8+ characters<br />
+                                    • Uppercase + lowercase + digit
+                                </div>
                             </div>
 
                             <div className="form-group">
                                 <label htmlFor="confirmPassword">Confirm Password</label>
                                 <input
+                                    className={`form-input ${registerErrors.confirmPassword ? "error" : ""}`}
                                     id="confirmPassword"
                                     type="password"
                                     placeholder="••••••••"
                                     value={confirmPassword}
-                                    onChange={(e) => setConfirmPassword(e.target.value)}
+                                    onChange={(e) => {
+                                        setConfirmPassword(e.target.value);
+                                        if (registerErrors.confirmPassword) setRegisterErrors({ ...registerErrors, confirmPassword: "" });
+                                    }}
                                     required
                                 />
+                                {registerErrors.confirmPassword && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.confirmPassword}</span>}
                             </div>
 
                             <div className="form-group">
@@ -690,15 +834,20 @@ function Login() {
                                         <OutlineIcon name="phone" size={18} />
                                     </span>
                                     <input
+                                        className={`form-input ${registerErrors.phoneNumber ? "error" : ""}`}
                                         id="regPhoneNumber"
                                         name="phone_number"
                                         type="tel"
                                         placeholder="e.g. 0712345678"
                                         value={phoneNumber}
-                                        onChange={(e) => setPhoneNumber(e.target.value)}
+                                        onChange={(e) => {
+                                            setPhoneNumber(e.target.value);
+                                            if (registerErrors.phoneNumber) setRegisterErrors({ ...registerErrors, phoneNumber: "" });
+                                        }}
                                         autoComplete="tel"
                                     />
                                 </div>
+                                {registerErrors.phoneNumber && <span style={{ color: "#ff6b6b", fontSize: "0.7rem", marginTop: "4px", display: "block" }}>{registerErrors.phoneNumber}</span>}
                             </div>
 
                             <button
