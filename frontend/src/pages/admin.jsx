@@ -50,8 +50,49 @@ function Admin() {
     const [loading, setLoading] = useState(false);
     const [message, setMessage] = useState("");
     const [adminUser, setAdminUser] = useState(null);
+    const [adminToken, setAdminToken] = useState(null);
+    const [isAdminLoggedIn, setIsAdminLoggedIn] = useState(false);
     const [newAdmin, setNewAdmin] = useState({ name: "", email: "", password: "" });
     const [sidebarOpen, setSidebarOpen] = useState(false);
+    const [loginEmail, setLoginEmail] = useState("");
+    const [loginPassword, setLoginPassword] = useState("");
+
+    const adminFetch = async (url, options = {}) => {
+        const headers = {
+            "Content-Type": "application/json",
+            ...(options.headers || {}),
+        };
+        if (adminToken) {
+            headers["Authorization"] = `Bearer ${adminToken}`;
+        }
+        const res = await fetch(`${API_BASE_URL}${url}`, { ...options, headers });
+        return res;
+    };
+
+    const loginAdmin = async (email, password) => {
+        const res = await fetch(`${API_BASE_URL}/admin/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json();
+        if (res.ok && data.token) {
+            setAdminToken(data.token);
+            setAdminUser(data.admin);
+            setIsAdminLoggedIn(true);
+            setMessage("");
+            return true;
+        }
+        setMessage(data.detail || data.message || "Admin login failed");
+        return false;
+    };
+
+    const logoutAdmin = () => {
+        setAdminToken(null);
+        setAdminUser(null);
+        setIsAdminLoggedIn(false);
+        setMessage("");
+    };
 
     useEffect(() => {
         if (section === "dashboard") loadDashboard();
@@ -73,8 +114,8 @@ function Admin() {
         setLoading(true);
         try {
             const [statsRes, logsRes] = await Promise.all([
-                fetch(`${API_BASE_URL}/admin/stats`),
-                fetch(`${API_BASE_URL}/admin/logs?limit=10`),
+                adminFetch("/admin/stats"),
+                adminFetch("/admin/logs?limit=10"),
             ]);
             if (statsRes.ok) setStats(await statsRes.json());
             if (logsRes.ok) setLogs(await logsRes.json());
@@ -88,7 +129,7 @@ function Admin() {
     const loadLogs = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/logs?limit=100`);
+            const res = await adminFetch("/admin/logs?limit=100");
             if (res.ok) setLogs(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -100,7 +141,7 @@ function Admin() {
     const loadTenants = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/tenants`);
+            const res = await adminFetch("/admin/tenants");
             if (res.ok) setTenants(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -112,7 +153,7 @@ function Admin() {
     const loadRouters = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/routers`);
+            const res = await adminFetch("/admin/routers");
             if (res.ok) setRouters(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -124,7 +165,7 @@ function Admin() {
     const loadPackages = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/packages`);
+            const res = await adminFetch("/admin/packages");
             if (res.ok) setPackages(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -136,7 +177,7 @@ function Admin() {
     const loadVouchers = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/vouchers`);
+            const res = await adminFetch("/admin/vouchers");
             if (res.ok) setVouchers(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -148,7 +189,7 @@ function Admin() {
     const loadPayments = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/payments`);
+            const res = await adminFetch("/admin/payments");
             if (res.ok) setPayments(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -173,7 +214,7 @@ function Admin() {
         setDisbursementBalanceLoading(true);
         setDisbursementBalanceError("");
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/disbursement/balance`);
+            const res = await adminFetch("/admin/disbursement/balance");
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || "Failed to fetch AzamPay disbursement balance.");
             setDisbursementBalance(data);
@@ -203,7 +244,7 @@ function Admin() {
         setSystemRevenueLoading(true);
         setSystemRevenueError("");
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/revenue`);
+            const res = await adminFetch("/admin/revenue");
             const data = await res.json();
             if (!res.ok) throw new Error(data.detail || "Failed to fetch system revenue.");
             setSystemRevenue(data);
@@ -219,13 +260,11 @@ function Admin() {
         setCashoutSubmitting(true);
         setMessage("");
         try {
-            const admin = JSON.parse(localStorage.getItem("adminUser") || "null");
-            if (!admin?.id) throw new Error("Admin session is missing. Please sign in again.");
-            const response = await fetch(`${API_BASE_URL}/admin/revenue/cashout`, {
+            if (!adminUser?.id) throw new Error("Admin session is missing. Please sign in again.");
+            const response = await adminFetch("/admin/revenue/cashout", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({
-                    admin_id: Number(admin.id),
+                    admin_id: Number(adminUser.id),
                     password: cashoutForm.password,
                     gross_amount: Number(cashoutForm.gross_amount),
                     recipient_number: cashoutForm.recipient_number.trim(),
@@ -261,7 +300,7 @@ function Admin() {
     const loadSessions = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/sessions`);
+            const res = await adminFetch("/admin/sessions");
             if (res.ok) setSessions(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -273,7 +312,7 @@ function Admin() {
     const loadAdmins = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/admins`);
+            const res = await adminFetch("/admin/admins");
             if (res.ok) setAdmins(await res.json());
         } catch (err) {
             setMessage(err.message);
@@ -283,7 +322,7 @@ function Admin() {
     };
 
     const handleLogout = () => {
-        localStorage.removeItem("adminUser");
+        logoutAdmin();
         navigate("/");
     };
 
@@ -291,9 +330,8 @@ function Admin() {
         e.preventDefault();
         setMessage("");
         try {
-            const res = await fetch(`${API_BASE_URL}/admin/admins`, {
+            const res = await adminFetch("/admin/admins", {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(newAdmin),
             });
             const data = await res.json();
@@ -308,9 +346,8 @@ function Admin() {
 
     const handleAction = async (url, options = {}) => {
         try {
-            const res = await fetch(`${API_BASE_URL}${url}`, {
+            const res = await adminFetch(url, {
                 method: options.method || "POST",
-                headers: { "Content-Type": "application/json" },
                 body: options.body ? JSON.stringify(options.body) : undefined,
             });
             const data = await res.json();
@@ -335,6 +372,49 @@ function Admin() {
         }
         return null;
     };
+
+    if (!isAdminLoggedIn) {
+        return (
+            <div style={{ minHeight: "100vh", background: "#0f0f0f", color: "#fff", fontFamily: "'Inter', system-ui, sans-serif", display: "flex", alignItems: "center", justifyContent: "center" }}>
+                <div style={{ background: "#1a1a1a", border: "1px solid #333", borderRadius: 12, padding: 32, width: 100, maxWidth: 400, boxSizing: "border-box" }}>
+                    <h2 style={{ marginTop: 0, fontSize: "1.5rem", marginBottom: 20 }}>Admin Sign In</h2>
+                    {message && <div style={{ color: "#ff6b6b", fontSize: "0.85rem", marginBottom: 16 }}>{message}</div>}
+                    <form onSubmit={(e) => {
+                        e.preventDefault();
+                        loginAdmin(loginEmail, loginPassword);
+                    }} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                        <label style={{ display: "block", fontSize: "0.8rem", color: "#888", marginBottom: 4 }}>Email</label>
+                        <input
+                            type="email"
+                            required
+                            value={loginEmail}
+                            onChange={(e) => setLoginEmail(e.target.value)}
+                            placeholder="admin@example.com"
+                            style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #333", background: "#0f0f0f", color: "#fff", fontSize: "0.9rem" }}
+                        />
+                        <label style={{ display: "block", fontSize: "0.8rem", color: "#888", marginBottom: 4 }}>Password</label>
+                        <input
+                            type="password"
+                            required
+                            value={loginPassword}
+                            onChange={(e) => setLoginPassword(e.target.value)}
+                            placeholder="••••••••"
+                            style={{ width: "100%", padding: 10, borderRadius: 6, border: "1px solid #333", background: "#0f0f0f", color: "#fff", fontSize: "0.9rem" }}
+                        />
+                        <button
+                            type="submit"
+                            style={{ width: "100%", padding: 12, borderRadius: 6, border: "none", background: "#e50914", color: "#fff", fontWeight: 800, fontSize: "1rem", cursor: "pointer" }}
+                        >
+                            Sign In
+                        </button>
+                    </form>
+                    <p style={{ marginTop: 16, fontSize: "0.8rem", color: "#888", textAlign: "center" }}>
+                        Net Kitonga — Admin Panel
+                    </p>
+                </div>
+            </div>
+        );
+    }
 
     return (
         <div style={{ minHeight: "100vh", background: "#0f0f0f", color: "#fff", fontFamily: "'Inter', system-ui, sans-serif", display: "flex" }}>

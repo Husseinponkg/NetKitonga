@@ -6,6 +6,7 @@ from typing import List, Dict, Any, Optional
 from fastapi import HTTPException
 from bcrypt import hashpw, gensalt, checkpw
 from config.db import connection
+from utils.security import encrypt_value, decrypt_value, sanitize_string, validate_password
 from services.disbursements import (
     DisbursementPreflightError,
     DisbursementRejected,
@@ -21,24 +22,24 @@ class AdminController:
         try:
             async with conn.cursor() as cursor:
                 await cursor.execute(
-                    "SELECT id, email, password_hash, name FROM admins WHERE email = %s",
+                    "SELECT id, email, password_hash, name, phone_number FROM admins WHERE email = %s",
                     (email,),
                 )
                 admin = await cursor.fetchone()
                 if not admin:
-                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
+                    return {"message": "Invalid admin credentials."}
 
-                admin_id, admin_email, stored_hash, name = admin
+                admin_id, admin_email, stored_hash, name, phone_number = admin
                 if not stored_hash or not stored_hash.strip():
-                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
+                    return {"message": "Invalid admin credentials."}
 
                 try:
                     password_valid = checkpw(password.encode("utf-8"), stored_hash.encode("utf-8"))
                 except Exception:
-                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
+                    return {"message": "Invalid admin credentials."}
 
                 if not password_valid:
-                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
+                    return {"message": "Invalid admin credentials."}
 
                 return {
                     "message": "Admin login successful",
@@ -46,6 +47,7 @@ class AdminController:
                         "id": admin_id,
                         "email": admin_email,
                         "name": name,
+                        "phone_number": decrypt_value(phone_number) if phone_number else None,
                     },
                 }
         finally:
@@ -56,15 +58,21 @@ class AdminController:
         try:
             async with conn.cursor() as cursor:
                 await cursor.execute(
-                    "SELECT id, email, name, created_at FROM admins ORDER BY id;"
+                    "SELECT id, email, name, phone_number, created_at FROM admins ORDER BY id;"
                 )
                 rows = await cursor.fetchall()
                 cols = [d[0] for d in (cursor.description or [])]
-                return [dict(zip(cols, r)) for r in rows]
+                result = []
+                for r in rows:
+                    d = dict(zip(cols, r))
+                    if d.get("phone_number"):
+                        d["phone_number"] = decrypt_value(d["phone_number"])
+                    result.append(d)
+                return result
         finally:
             await conn.close()
 
-    async def create_admin(self, name: str, email: str, password: str) -> Dict[str, Any]:
+    async def create_admin(self, name: str, email: str, password: str, phone_number: str = "") -> Dict[str, Any]:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
@@ -76,10 +84,12 @@ class AdminController:
                 if existing:
                     raise HTTPException(status_code=400, detail="Admin with this email already exists.")
 
+                validate_password(password)
                 hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
+                encrypted_phone = encrypt_value(phone_number) if phone_number else None
                 await cursor.execute(
-                    "INSERT INTO admins (name, email, password_hash) VALUES (%s, %s, %s) RETURNING id;",
-                    (name, email, hashed_password),
+                    "INSERT INTO admins (name, email, password_hash, phone_number) VALUES (%s, %s, %s, %s) RETURNING id;",
+                    (sanitize_string(name), email, hashed_password, encrypted_phone),
                 )
                 row = await cursor.fetchone()
                 admin_id = row[0]
@@ -88,7 +98,7 @@ class AdminController:
                     "message": "Admin created successfully.",
                     "id": admin_id,
                     "email": email,
-                    "name": name,
+                    "name": sanitize_string(name),
                 }
         except HTTPException:
             raise
@@ -98,7 +108,7 @@ class AdminController:
         finally:
             await conn.close()
 
-    async def update_admin(self, admin_id: int, name: Optional[str], email: Optional[str], password: Optional[str]) -> Dict[str, Any]:
+    async def update_admin(self, admin_id: int, name: Optional[str], email: Optional[str], password: Optional[str], phone_number: Optional[str] = None) -> Dict[str, Any]:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
@@ -112,13 +122,17 @@ class AdminController:
                 if email:
                     updates.append("email = %s")
                     params.append(email)
-                if name:
+                if name is not None:
                     updates.append("name = %s")
-                    params.append(name)
+                    params.append(sanitize_string(name))
                 if password:
+                    validate_password(password)
                     hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
                     updates.append("password_hash = %s")
                     params.append(hashed_password)
+                if phone_number is not None:
+                    updates.append("phone_number = %s")
+                    params.append(encrypt_value(phone_number) if phone_number else None)
 
                 if not updates:
                     raise HTTPException(status_code=400, detail="No update fields provided.")
