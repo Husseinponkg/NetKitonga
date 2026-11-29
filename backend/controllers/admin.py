@@ -21,25 +21,38 @@ class AdminController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
-                await cursor.execute(
-                    "SELECT id, email, password_hash, name, phone_number FROM admins WHERE email = %s",
-                    (email,),
-                )
-                admin = await cursor.fetchone()
-                if not admin:
-                    return {"message": "Invalid admin credentials."}
+                phone_number = None
+                try:
+                    await cursor.execute(
+                        "SELECT id, email, password_hash, name, phone_number FROM admins WHERE email = %s",
+                        (email,),
+                    )
+                    admin = await cursor.fetchone()
+                    if admin:
+                        admin_id, admin_email, stored_hash, name, phone_number = admin
+                except Exception:
+                    # phone_number column may not exist yet; retry without it
+                    await cursor.execute(
+                        "SELECT id, email, password_hash, name FROM admins WHERE email = %s",
+                        (email,),
+                    )
+                    admin = await cursor.fetchone()
+                    if admin:
+                        admin_id, admin_email, stored_hash, name = admin
 
-                admin_id, admin_email, stored_hash, name, phone_number = admin
+                if not admin:
+                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
+
                 if not stored_hash or not stored_hash.strip():
-                    return {"message": "Invalid admin credentials."}
+                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
 
                 try:
                     password_valid = checkpw(password.encode("utf-8"), stored_hash.encode("utf-8"))
                 except Exception:
-                    return {"message": "Invalid admin credentials."}
+                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
 
                 if not password_valid:
-                    return {"message": "Invalid admin credentials."}
+                    raise HTTPException(status_code=400, detail="Invalid admin credentials.")
 
                 return {
                     "message": "Admin login successful",
@@ -57,9 +70,15 @@ class AdminController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
-                await cursor.execute(
-                    "SELECT id, email, name, phone_number, created_at FROM admins ORDER BY id;"
-                )
+                try:
+                    await cursor.execute(
+                        "SELECT id, email, name, phone_number, created_at FROM admins ORDER BY id;"
+                    )
+                except Exception:
+                    # phone_number column may not exist yet
+                    await cursor.execute(
+                        "SELECT id, email, name, created_at FROM admins ORDER BY id;"
+                    )
                 rows = await cursor.fetchall()
                 cols = [d[0] for d in (cursor.description or [])]
                 result = []
@@ -87,10 +106,17 @@ class AdminController:
                 validate_password(password)
                 hashed_password = hashpw(password.encode("utf-8"), gensalt()).decode("utf-8")
                 encrypted_phone = encrypt_value(phone_number) if phone_number else None
-                await cursor.execute(
-                    "INSERT INTO admins (name, email, password_hash, phone_number) VALUES (%s, %s, %s, %s) RETURNING id;",
-                    (sanitize_string(name), email, hashed_password, encrypted_phone),
-                )
+                try:
+                    await cursor.execute(
+                        "INSERT INTO admins (name, email, password_hash, phone_number) VALUES (%s, %s, %s, %s) RETURNING id;",
+                        (sanitize_string(name), email, hashed_password, encrypted_phone),
+                    )
+                except Exception:
+                    # phone_number column may not exist yet; insert without it
+                    await cursor.execute(
+                        "INSERT INTO admins (name, email, password_hash) VALUES (%s, %s, %s) RETURNING id;",
+                        (sanitize_string(name), email, hashed_password),
+                    )
                 row = await cursor.fetchone()
                 admin_id = row[0]
                 await conn.commit()
@@ -138,7 +164,19 @@ class AdminController:
                     raise HTTPException(status_code=400, detail="No update fields provided.")
 
                 query = f"UPDATE admins SET {', '.join(updates)} WHERE id = %s;"
-                await cursor.execute(query, tuple(params))
+                try:
+                    await cursor.execute(query, tuple(params))
+                except Exception:
+                    # phone_number column may not exist; retry without it
+                    updates_no_phone = [u for u in updates if "phone_number" not in u]
+                    params_no_phone = [p for i, p in enumerate(params) if updates[i] if "phone_number" not in updates[i]]
+                    # Rebuild params for remaining updates (admin_id is always last)
+                    remaining_updates = [u for u in updates if "phone_number" not in u]
+                    if remaining_updates:
+                        query2 = f"UPDATE admins SET {', '.join(remaining_updates)} WHERE id = %s;"
+                        await cursor.execute(query2, tuple([p for u, p in zip(updates, params) if "phone_number" not in u] + [admin_id]))
+                    else:
+                        raise HTTPException(status_code=400, detail="No valid fields to update.")
                 await conn.commit()
                 return {"message": "Admin updated successfully."}
         except HTTPException:

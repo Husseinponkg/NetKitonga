@@ -19,21 +19,36 @@ if not _FERNET_KEY:
 fernet = Fernet(_FERNET_KEY.encode() if isinstance(_FERNET_KEY, str) else _FERNET_KEY)
 
 
-def encrypt_value(value: str | None) -> str | None:
+def encrypt_value(value: Any) -> str | None:
     """Encrypt a sensitive string value using Fernet (symmetric encryption)."""
     if value is None or value == "":
         return value
-    return fernet.encrypt(value.encode("utf-8")).decode("utf-8")
-
-
-def decrypt_value(token: str | None) -> str | None:
-    """Decrypt a Fernet-encrypted string value."""
-    if token is None or token == "":
-        return token
     try:
+        if not isinstance(value, str):
+            value = str(value)
+        return fernet.encrypt(value.encode("utf-8")).decode("utf-8")
+    except Exception:
+        return value
+
+
+def decrypt_value(token: Any) -> str | None:
+    """Decrypt a Fernet-encrypted string value. Handles plain text and non-string types gracefully."""
+    if token is None or token == "":
+        return None
+    try:
+        if isinstance(token, bytes):
+            token = token.decode("utf-8")
+        elif not isinstance(token, str):
+            token = str(token)
         return fernet.decrypt(token.encode("utf-8")).decode("utf-8")
     except Exception:
-        return token
+        # If decryption fails, return the raw value as-is (might be plain text)
+        try:
+            if isinstance(token, bytes):
+                return token.decode("utf-8", errors="replace")
+            return str(token)
+        except Exception:
+            return None
 
 
 # ---------------------------------------------------------------------------

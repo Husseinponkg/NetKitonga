@@ -81,6 +81,10 @@ function Admin() {
             setAdminUser(data.admin);
             setIsAdminLoggedIn(true);
             setMessage("");
+            try {
+                localStorage.setItem("adminToken", data.token);
+                localStorage.setItem("adminUser", JSON.stringify(data.admin));
+            } catch {}
             return true;
         }
         setMessage(data.detail || data.message || "Admin login failed");
@@ -92,7 +96,24 @@ function Admin() {
         setAdminUser(null);
         setIsAdminLoggedIn(false);
         setMessage("");
+        try {
+            localStorage.removeItem("adminToken");
+            localStorage.removeItem("adminUser");
+        } catch {}
     };
+
+    // Restore admin session from localStorage on mount
+    useEffect(() => {
+        try {
+            const token = localStorage.getItem("adminToken");
+            const user = localStorage.getItem("adminUser");
+            if (token && user) {
+                setAdminToken(token);
+                setAdminUser(JSON.parse(user));
+                setIsAdminLoggedIn(true);
+            }
+        } catch {}
+    }, []);
 
     useEffect(() => {
         if (section === "dashboard") loadDashboard();
