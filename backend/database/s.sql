@@ -158,6 +158,19 @@ CREATE TABLE active_sessions (
     status VARCHAR(30) DEFAULT 'active'      -- 'active', 'terminated'
 );
 
+-- 8b. OMADA CLIENT SESSIONS (OMADA CONTROLLER SESSION CONTEXT)
+CREATE TABLE IF NOT EXISTS omada_client_sessions (
+    id SERIAL PRIMARY KEY,
+    session_id VARCHAR(150) NOT NULL,
+    client_mac VARCHAR(50) NOT NULL,
+    site VARCHAR(100) NOT NULL,
+    ssid_name VARCHAR(100) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (session_id)
+);
+CREATE INDEX IF NOT EXISTS idx_omada_client_sessions_session_id ON omada_client_sessions(session_id);
+CREATE INDEX IF NOT EXISTS idx_omada_client_sessions_client_mac ON omada_client_sessions(client_mac);
+
 -- 9. TENANT WALLETS (LEDGER TRACKING FINANCIAL ENTITIES)
 CREATE TABLE tenant_wallets (
     id SERIAL PRIMARY KEY,
