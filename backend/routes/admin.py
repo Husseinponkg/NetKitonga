@@ -297,6 +297,16 @@ async def list_sessions():
 async def terminate_session(payload: SessionTerminateRequest):
     return await admin_controller.terminate_session(payload.session_id)
 
+
+@router.delete("/sessions/history", dependencies=[Depends(verify_admin)])
+async def delete_all_sessions():
+    return await admin_controller.delete_all_sessions()
+
+
+@router.delete("/sessions/{session_id}", dependencies=[Depends(verify_admin)])
+async def delete_session(session_id: str):
+    return await admin_controller.delete_session(session_id)
+
 @router.post("/tenants/status", dependencies=[Depends(verify_admin)])
 async def update_tenant_status_post(payload: TenantUpdateRequest):
     return await admin_controller.update_tenant_status(payload.tenant_id, payload.status)

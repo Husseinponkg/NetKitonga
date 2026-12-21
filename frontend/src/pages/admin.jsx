@@ -942,6 +942,18 @@ function Admin() {
                 {section === "sessions" && (
                     <div className="card">
                         <h3 style={{ marginTop: 0 }}>All Sessions</h3>
+                        {sessions.length > 0 && (
+                            <div style={{ marginBottom: 10, display: "flex", gap: 8, alignItems: "center" }}>
+                                <span style={{ fontSize: "0.75rem", color: "rgba(255,255,255,0.6)", whiteSpace: "nowrap" }}>
+                                    ⚠️ Bulk actions:
+                                </span>
+                                <button className="btn btn-ghost" onClick={() => {
+                                    if (window.confirm("Delete ALL session history? This cannot be undone.")) {
+                                        handleAction(`/admin/sessions/history`, { method: "DELETE" }, { refresh: loadSessions });
+                                    }
+                                }}>Delete All History</button>
+                            </div>
+                        )}
                         {sessions.length === 0 ? <p style={{ color: "rgba(255,255,255,0.4)" }}>No sessions found.</p> : (
                             <div className="table-wrapper">
                                 <table>
@@ -949,7 +961,10 @@ function Admin() {
                                 <tbody>
                                     {sessions.map((s) => (
                                         <tr key={s.id}><td>{s.id}</td><td>{s.business_name}</td><td>{s.router_name}</td><td>{s.buyer_mac}</td><td>{s.assigned_ip}</td><td>{s.status}</td>
-                                        <td><button className="btn btn-ghost" onClick={() => handleAction(`/admin/sessions/terminate`, { body: { session_id: s.session_id } }, { refresh: loadSessions })}>Terminate</button></td></tr>
+                                        <td>
+                                            <button className="btn btn-ghost" onClick={() => handleAction(`/admin/sessions/terminate`, { body: { session_id: s.session_id } }, { refresh: loadSessions })}>Terminate</button>{" "}
+                                            <button className="btn btn-ghost" onClick={() => handleAction(`/admin/sessions/${s.session_id}`, { method: "DELETE" }, { refresh: loadSessions })}>Delete</button>
+                                        </td></tr>
                                     ))}
                                 </tbody>
                             </table>

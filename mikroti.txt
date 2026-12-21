@@ -1,0 +1,177 @@
+# =============================================================================
+# NETKITONGA MIKROTIK HOTSPOT SETUP - RouterOS v7
+# =============================================================================
+# NAS ID: nas-05
+# VPS IP: 185.229.225.165 (WireGuard + RADIUS endpoint)
+# Hotspot subnet: 10.10.10.0/24 (gateway 10.10.10.1)
+# Secondary LAN: 192.168.40.0/24 (gateway 192.168.40.1)
+# WAN: DHCP client on ether1
+# =============================================================================
+
+# --- Reset / cleanup (optional: run if starting fresh) ---
+# /interface wireguard disable [find]
+# /ip hotspot disable [find]
+# /radius disable [find]
+
+# ==========================================
+# 1. WIREGUARD TUNNEL TO VPS (185.229.225.165)
+# ==========================================
+
+/interface wireguard
+add listen-port=13231 mtu=1420 name=wg-vps
+
+/interface wireguard peers
+add allowed-address=10.77.0.1/32 endpoint-address=185.229.225.165 endpoint-port=51820 interface=wg-vps name=peer1 persistent-keepalive=25s public-key="38l43n5Zd4qbx0GHqwfFDbZGZXBOo5H5/dZh/SSRsXE="
+
+/ip address
+add address=10.77.0.2/24 interface=wg-vps network=10.77.0.0
+
+# ==========================================
+# 2. IP ADDRESSES & DHCP
+# ==========================================
+
+# WAN interface (ether1) - DHCP client
+/ip dhcp-client
+add interface=ether1
+
+# Hotspot LAN (ether2)
+/ip pool
+add name=netkitonga-pool ranges=10.10.10.10-10.10.10.254
+
+# Secondary LAN (ether4)
+add name=ether4-pool ranges=192.168.40.10-192.168.40.254
+
+/ip address
+add address=10.10.10.1/24 comment=NETKITONGA-HOTSPOT interface=ether2 network=10.10.10.0
+add address=192.168.40.1/24 comment="netkitonga -4" interface=ether4 network=192.168.40.0
+
+/ip dhcp-server
+add address-pool=netkitonga-pool interface=ether2 lease-time=1h name=netkitonga-dhcp
+add address-pool=ether4-pool interface=ether4 lease-time=1h name=ether4-dhcp
+
+/ip dhcp-server network
+add address=10.10.10.0/24 comment=NETKITONGA-DHCP dns-server=10.10.10.1 gateway=10.10.10.1
+add address=192.168.40.0/24 dns-server=1.1.1.1,8.8.8.8 gateway=192.168.40.1
+
+# ==========================================
+# 3. DNS
+# ==========================================
+
+/ip dns
+set allow-remote-requests=yes servers=1.1.1.1,8.8.8.8
+
+/ip dns static
+add address=10.10.10.1 name=login.netkitonga.com
+
+# ==========================================
+# 4. FIREWALL
+# ==========================================
+
+/ip firewall filter
+# Allow DHCP on hotspot interface
+add action=accept chain=input comment=NETKITONGA-DHCP dst-port=67 in-interface=ether2 protocol=udp
+# Allow DNS on hotspot interface
+add action=accept chain=input comment=NETKITONGA-DNS-UDP dst-port=53 in-interface=ether2 protocol=udp
+add action=accept chain=input comment=NETKITONGA-DNS-TCP dst-port=53 in-interface=ether2 protocol=tcp
+# Allow RADIUS from VPS via WireGuard
+add action=accept chain=input comment=NETKITONGA-RADIUS dst-port=1812,1813 in-interface=wg-vps protocol=udp
+# Allow WireGuard
+add action=accept chain=input comment=NETKITONGA-WG dst-port=13231 in-interface=ether1 protocol=udp
+# Allow established/related
+add action=accept chain=input comment="allow established,related" connection-state=established,related
+# Drop invalid
+add action=drop chain=input comment="drop invalid" connection-state=invalid
+
+# NAT masquerade
+/ip firewall nat
+add action=masquerade chain=srcnat comment=NETKITONGA-NAT out-interface=ether1
+add action=masquerade chain=srcnat comment=ETHER4-INTERNET out-interface=ether1
+
+# ==========================================
+# 5. RADIUS (VPS via WireGuard 10.77.0.1)
+# ==========================================
+
+/radius
+add address=10.77.0.1 comment=NETKITONGA-FREERADIUS service=hotspot timeout=3s
+add address=10.77.0.1 service=ppp,hotspot src-address=10.77.0.2
+add address=10.77.0.1 service=ppp,hotspot src-address=10.77.0.2
+
+# Note: Set RADIUS secret on VPS FreeRADIUS clients config matching this router
+# /radius set [find comment=NETKITONGA-FREERADIUS] secret=<YOUR_RADIUS_SECRET>
+
+# ==========================================
+# 6. HOTSPOT PROFILE & SERVER
+# ==========================================
+
+/ip hotspot profile
+add dns-name=login.netkitonga.com hotspot-address=10.10.10.1 login-by=http-chap,http-pap name=netkitonga-profile radius-interim-update=1m use-radius=yes
+
+/ip hotspot user profile
+set [ find default=yes ] keepalive-timeout=none
+
+/ip hotspot
+add address-pool=netkitonga-pool addresses-per-mac=1 disabled=no interface=ether2 name=netkitonga-hotspot profile=netkitonga-profile
+
+/ip hotspot walled-garden
+add comment=NETKITONGA dst-host=netkitonga.com
+add comment=NETKITONGA-WWW dst-host=www.netkitonga.com
+
+/ip hotspot walled-garden ip
+add action=accept disabled=no dst-address=185.229.225.165 !dst-address-list !dst-port protocol=tcp server=netkitonga-hotspot !src-address !src-address-list
+add action=accept disabled=no dst-address=195.211.99.92 !dst-address-list !dst-port protocol=tcp server=netkitonga-hotspot !src-address !src-address-list
+
+# ==========================================
+# 7. ROUTE
+# ==========================================
+
+/ip route
+add comment=NETKITONGA-DEFAULT-ROUTE dst-address=0.0.0.0/0 gateway=192.168.1.1
+
+# ==========================================
+# 8. SYSTEM
+# ==========================================
+
+/system clock
+set time-zone-name=Africa/Dar_es_Salaam
+
+/system identity
+set name=NETKITONGA-HOTSPOT
+
+/ip cloud
+set ddns-enabled=yes
+
+# ==========================================
+# 9. CLOUD PING SCRIPT (router heartbeat to VPS API)
+# ==========================================
+
+/system script
+add dont-require-permissions=no name=CloudPing owner=admin policy=ftp,read,write,test source="
+    /tool fetch url=\"https://netkitonga.com/api/routers/mikrotik/ping?nas_id=nas-05\" mode=https keep-result=no
+"
+
+/system scheduler
+add !days interval=1m name=Run_CloudPing on-event="/system script run CloudPing" policy=ftp,reboot,read,write,policy,test,password,sniff,sensitive,romon start-time=startup,change
+
+# ==========================================
+# 10. IPV6 (disabled)
+# ==========================================
+
+/ipv6 settings
+set disable-ipv6=yes
+
+# =============================================================================
+# END OF CONFIG
+# =============================================================================
+# To apply: paste into MikroTik terminal or import via:
+# /import file=mikroti.txt
+#
+# After importing, verify:
+#   /ip address print
+#   /interface wireguard print
+#   /radius print
+#   /ip hotspot print
+#   /ip firewall filter print
+#
+# Then on the VPS, ensure FreeRADIUS client for this NAS:
+#   client nas-05 { ipaddr = 10.77.0.2/32; secret = <same-secret>; }
+# =============================================================================

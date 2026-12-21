@@ -874,3 +874,36 @@ class AdminController:
         if not terminated:
             raise HTTPException(status_code=404, detail="Session not found.")
         return {"message": "Session terminated successfully."}
+
+    async def delete_session(self, session_id: str) -> Dict[str, Any]:
+        conn = await connection()
+        try:
+            async with conn.cursor() as cursor:
+                await cursor.execute("DELETE FROM omada_client_sessions WHERE session_id = %s;", (session_id,))
+                await cursor.execute("DELETE FROM active_sessions WHERE session_id = %s RETURNING id;", (session_id,))
+                deleted = await cursor.fetchone()
+                if not deleted:
+                    raise HTTPException(status_code=404, detail="Session not found.")
+                await conn.commit()
+                return {"message": "Session deleted successfully."}
+        except HTTPException:
+            raise
+        except Exception as e:
+            await conn.rollback()
+            raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        finally:
+            await conn.close()
+
+    async def delete_all_sessions(self) -> Dict[str, Any]:
+        conn = await connection()
+        try:
+            async with conn.cursor() as cursor:
+                await cursor.execute("DELETE FROM omada_client_sessions;")
+                await cursor.execute("DELETE FROM active_sessions;")
+                await conn.commit()
+                return {"message": "All session history deleted successfully."}
+        except Exception as e:
+            await conn.rollback()
+            raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
+        finally:
+            await conn.close()
