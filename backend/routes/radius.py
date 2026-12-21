@@ -91,6 +91,27 @@ async def authorize_radius_session(
         await conn.close()
 
 
+@radius_endpoints.post("/authorize")
+async def authorize_radius_session_post(payload: Dict[str, Any]):
+    """FreeRADIUS REST authorization via JSON POST body.
+
+    Accepts: calling_station_id (or mac), nas_identifier (or nas_id),
+    nas_ip_address (or nas_ip), framed_ip_address (or ip).
+    Mirrors GET /authorize so FreeRADIUS works with method='post'.
+    """
+    mac = payload.get("calling_station_id") or payload.get("mac") or ""
+    nas_id = payload.get("nas_identifier") or payload.get("nas_id") or None
+    ip = payload.get("framed_ip_address") or payload.get("ip") or None
+    router_id = payload.get("router_id") or None
+
+    return await authorize_radius_session(
+        mac=mac,
+        nas_id=nas_id,
+        router_id=router_id,
+        ip=ip,
+    )
+
+
 @radius_endpoints.get("/authorize/simple")
 async def authorize_radius_session_simple(
     calling_station_id: Optional[str] = Query(None, alias="mac"),
