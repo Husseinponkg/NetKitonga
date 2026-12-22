@@ -1104,11 +1104,6 @@ function Portal() {
         queryParams.get("gateway_port") ||
         "2060";
 
-    const wifidogGatewayIp =
-        queryParams.get("gw_address") ||
-        queryParams.get("gateway_ip") ||
-        effectiveGatewayIp;
-
     const nasId =
         queryParams.get("nas_id") ||
         "";
@@ -1230,7 +1225,12 @@ function Portal() {
         resolvedRouter?.router_ip ||
         resolvedRouter?.ip_address ||
         "";
- 
+
+    const wifidogGatewayIp =
+        queryParams.get("gw_address") ||
+        queryParams.get("gateway_ip") ||
+        effectiveGatewayIp;
+
     const effectiveGwId =
         gwId ||
         resolvedRouter?.gw_id ||
