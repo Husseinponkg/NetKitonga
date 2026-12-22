@@ -920,8 +920,8 @@ async function submitWifidogLogin(
         params.set("mac", String(buyerMac));
     }
 
-    const authBase = /^https?:\/\//i.test(String(API_BASE_URL))
-        ? String(API_BASE_URL).replace(/\/+$/, "")
+    const authBase = /^https?:\/\//i.test(String(API_ROOT))
+        ? String(API_ROOT).replace(/\/+$/, "")
         : window.location.origin;
 
     const authUrl = `${authBase}/wifidog/auth?${params.toString()}`;
