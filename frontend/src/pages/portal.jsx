@@ -947,32 +947,13 @@ async function submitWifidogLogin(
         if (response.ok && text.trim().startsWith("Auth: 1")) {
             console.log("WiFiDog token authentication succeeded:", text.trim());
 
-            // Mark this session as validated so if the router sends the client
-            // back to the portal after the auth check, we do not re-validate and
-            // re-redirect, causing an infinite loop.
-            try {
-                sessionStorage.setItem("wifidog_validated", "1");
-            } catch {
-                // sessionStorage may be unavailable in private/incognito modes.
-            }
-
-            // Protocol-correct WiFiDog flow: redirect the client browser to the
-            // gateway's own /wifidog/auth endpoint. The Ruijie router intercepts
-            // this request, calls our auth server to verify the token, and opens
-            // the firewall for this MAC address. Without this redirect the router
-            // never authorizes the client and sends it back to the portal → loop.
-            const rawGatewayIp = String(gatewayIp || "")
-                .trim()
-                .replace(/^https?:\/\//i, "")
-                .replace(/\/+$/, "")
-                .split(":")[0];
-            const port = String(gatewayPort || "2060").trim() || "2060";
-
-            const gatewayAuthUrl = `http://${rawGatewayIp}:${port}/wifidog/auth?token=${encodeURIComponent(token)}`;
-
-            console.log("Redirecting client to gateway WiFiDog auth:", gatewayAuthUrl);
-
-            window.location.href = gatewayAuthUrl;
+            // Mark this session as validated. The Ruijie router performs its own
+            // periodic WiFiDog auth check against this server; it will find the
+            // active session created during payment/voucher redemption and grant
+            // internet access automatically. No client-side redirect is needed —
+            // redirecting to router:2060/wifidog/auth never works because the
+            // client cannot reach the router's port 2060 (ERR_CONNECTION_REFUSED /
+            // ERR_CONNECTION_TIMED_OUT), which caused the infinite reload loop.
             return true;
         }
         console.warn(
@@ -1250,29 +1231,6 @@ function Portal() {
         queryParams.get("gw_address") ||
         queryParams.get("gateway_ip") ||
         effectiveGatewayIp;
-
-    // If the session was already validated (e.g. the router sent the client
-    // back to the portal after the WiFiDog auth check), redirect away again so
-    // the router's own auth check can grant internet. This breaks the redirect
-    // loop without re-running the portal flow.
-    useEffect(() => {
-        if (sessionStorage.getItem("wifidog_validated") === "1") {
-            sessionStorage.removeItem("wifidog_validated");
-            const rawGatewayIp = String(wifidogGatewayIp || "")
-                .trim()
-                .replace(/^https?:\/\//i, "")
-                .replace(/\/+$/, "");
-            const redirectUrl =
-                destination && /^https?:\/\//i.test(destination)
-                    ? destination
-                    : rawGatewayIp
-                        ? `http://${rawGatewayIp}/`
-                        : "http://example.com/";
-            if (redirectUrl) {
-                window.location.replace(redirectUrl);
-            }
-        }
-    }, []);
 
     const effectiveGwId =
         gwId ||
