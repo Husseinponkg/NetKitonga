@@ -2,6 +2,23 @@ import React, { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { API_BASE_URL as API_ROOT } from "../api";
 import { getStoredTenantUser, getTenantId as getSessionTenantId } from "../session";
+
+/**
+ * Parse a response body as JSON, but only when the server actually sent JSON.
+ * Prevents "JSON.parse: unexpected character" when an API path falls through
+ * to the SPA catchall and returns index.html with a 200 OK status.
+ */
+async function safeJson(response) {
+    const contentType = response.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+        const text = await response.text();
+        throw new Error(
+            `Server returned non-JSON response (${contentType ||
+                "unknown"}): ${text.slice(0, 200)}`
+        );
+    }
+    return response.json();
+}
  
 // ====================================================================
 // PROVIDER LOGOS
@@ -864,7 +881,7 @@ async function submitOmadaLogin(
  
     let result;
     try {
-        result = await response.json();
+        result = await safeJson(response);
     } catch {
         throw new Error("The authorization server returned an invalid response.");
     }
@@ -932,14 +949,26 @@ async function submitWifidogLogin(
         if (response.ok && text.trim().startsWith("Auth: 1")) {
             console.log("WiFiDog token authentication succeeded:", text.trim());
 
-            // After the auth server validates the token, send the client to the
-            // destination they originally requested. The Ruijie router intercepts
-            // the request and performs its own WiFiDog auth check against this
-            // server, finds the active session (validated above), and grants
-            // internet access. Redirecting to the router IP would keep the
-            // client inside the captive portal and cause a redirect loop.
-            if (destination && /^https?:\/\//i.test(destination)) {
-                window.location.href = destination;
+            // After the auth server validates the token, send the client to an
+            // HTTP URL so the Ruijie router intercepts the request and performs
+            // its own WiFiDog auth check against this server. The router finds
+            // the active session (validated above) and grants internet access.
+            // Prefer the original destination; fall back to the router IP so
+            // the router's captive portal triggers its WiFiDog auth check.
+            const rawGatewayIp = String(gatewayIp || "")
+                .trim()
+                .replace(/^https?:\/\//i, "")
+                .replace(/\/+$/, "");
+
+            const redirectUrl =
+                destination && /^https?:\/\//i.test(destination)
+                    ? destination
+                    : rawGatewayIp
+                        ? `http://${rawGatewayIp}/`
+                        : null;
+
+            if (redirectUrl) {
+                window.location.href = redirectUrl;
             }
 
             return true;
@@ -1190,8 +1219,8 @@ function Portal() {
             );
         }
  
-        const data = await response.json();
- 
+        const data = await safeJson(response);
+
         setResolvedRouter(data);
  
         return data;
@@ -1351,7 +1380,7 @@ function Portal() {
                 );
             }
  
-            const data = await response.json();
+        const data = await safeJson(response);
  
             const packages =
                 Array.isArray(data)
@@ -1522,7 +1551,7 @@ function Portal() {
  
                 if (response.ok) {
                     const payment =
-                        await response.json();
+                        await safeJson(response);
  
                     // PAYMENT COMPLETED
                     if (
@@ -1917,7 +1946,7 @@ function Portal() {
                     );
  
                 const result =
-                    await response.json();
+                    await safeJson(response);
  
                 if (response.ok) {
                     if (isTplinkGateway) {
