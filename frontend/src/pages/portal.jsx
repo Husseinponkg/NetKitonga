@@ -956,28 +956,23 @@ async function submitWifidogLogin(
                 // sessionStorage may be unavailable in private/incognito modes.
             }
 
-            // After the auth server validates the token, send the client to an
-            // external HTTP URL. The Ruijie router intercepts the request, runs
-            // its own WiFiDog auth check against this server, finds the active
-            // session (validated above), and grants internet access. The client
-            // never actually loads the external site — the router handles the
-            // auth check and opens the firewall.
+            // Protocol-correct WiFiDog flow: redirect the client browser to the
+            // gateway's own /wifidog/auth endpoint. The Ruijie router intercepts
+            // this request, calls our auth server to verify the token, and opens
+            // the firewall for this MAC address. Without this redirect the router
+            // never authorizes the client and sends it back to the portal → loop.
             const rawGatewayIp = String(gatewayIp || "")
                 .trim()
                 .replace(/^https?:\/\//i, "")
-                .replace(/\/+$/, "");
+                .replace(/\/+$/, "")
+                .split(":")[0];
+            const port = String(gatewayPort || "2060").trim() || "2060";
 
-            const redirectUrl =
-                destination && /^https?:\/\//i.test(destination)
-                    ? destination
-                    : rawGatewayIp
-                        ? `http://${rawGatewayIp}/`
-                        : "http://example.com/";
+            const gatewayAuthUrl = `http://${rawGatewayIp}:${port}/wifidog/auth?token=${encodeURIComponent(token)}`;
 
-            if (redirectUrl) {
-                window.location.href = redirectUrl;
-            }
+            console.log("Redirecting client to gateway WiFiDog auth:", gatewayAuthUrl);
 
+            window.location.href = gatewayAuthUrl;
             return true;
         }
         console.warn(
