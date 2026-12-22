@@ -1052,7 +1052,7 @@ function Portal() {
     const wifidogLoginStartedRef = useRef(new Set());
  
     const API_BASE_URL = API_ROOT;
- 
+
     // ================================================================
     // CAPTIVE PORTAL PARAMETERS
     // ================================================================
