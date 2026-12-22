@@ -77,7 +77,7 @@ class RouterService:
 
                     await cursor.execute(
                         """
-                        SELECT r.id, r.tenant_id, r.branch_id, t.phone_number
+                        SELECT r.id, r.tenant_id, r.branch_id, r.gw_id, t.phone_number
                         FROM routers r
                         LEFT JOIN tenants t ON t.id = r.tenant_id
                         WHERE r.ip_address = %s;
@@ -92,7 +92,8 @@ class RouterService:
                             "id": row[0],
                             "tenant_id": row[1],
                             "branch_id": row[2],
-                            "phone_number": row[3]
+                            "gw_id": row[3],
+                            "phone_number": row[4]
                         }
 
                 return None
@@ -159,30 +160,31 @@ class RouterService:
         try:
             async with conn.cursor() as cursor:
 
-                await cursor.execute(
-                    """
-                    SELECT r.id, r.tenant_id, r.branch_id, r.ip_address, r.driver_type, t.phone_number
-                    FROM routers r
-                    LEFT JOIN tenants t ON t.id = r.tenant_id
-                    WHERE r.gw_id IS NOT NULL
-                      AND LOWER(TRIM(r.gw_id)) = LOWER(%s)
-                    ORDER BY r.id
-                    LIMIT 1;
-                    """,
-                    (cleaned_gw_id,)
-                )
+                    await cursor.execute(
+                        """
+                        SELECT r.id, r.tenant_id, r.branch_id, r.ip_address, r.driver_type, r.gw_id, t.phone_number
+                        FROM routers r
+                        LEFT JOIN tenants t ON t.id = r.tenant_id
+                        WHERE r.gw_id IS NOT NULL
+                          AND LOWER(TRIM(r.gw_id)) = LOWER(%s)
+                        ORDER BY r.id
+                        LIMIT 1;
+                        """,
+                        (cleaned_gw_id,)
+                    )
 
-                row = await cursor.fetchone()
+                    row = await cursor.fetchone()
 
-                if row:
-                    return {
-                        "id": row[0],
-                        "tenant_id": row[1],
-                        "branch_id": row[2],
-                        "ip_address": str(row[3]) if row[3] else None,
-                        "driver_type": row[4],
-                        "phone_number": row[5],
-                    }
+                    if row:
+                        return {
+                            "id": row[0],
+                            "tenant_id": row[1],
+                            "branch_id": row[2],
+                            "ip_address": str(row[3]) if row[3] else None,
+                            "driver_type": row[4],
+                            "gw_id": row[5],
+                            "phone_number": row[6],
+                        }
 
                 return None
 
