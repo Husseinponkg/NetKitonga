@@ -931,6 +931,26 @@ async function submitWifidogLogin(
         const text = await response.text();
         if (response.ok && text.trim().startsWith("Auth: 1")) {
             console.log("WiFiDog token authentication succeeded:", text.trim());
+
+            // After the auth server validates the token, redirect the client
+            // to an HTTP URL so the Ruijie router intercepts the request and
+            // performs its own WiFiDog auth check. The router finds the active
+            // session (already validated above) and grants internet access.
+            const rawGatewayIp = String(gatewayIp || "")
+                .trim()
+                .replace(/^https?:\/\//i, "")
+                .replace(/\/+$/, "");
+
+            const redirectUrl = destination && destination.startsWith("http://")
+                ? destination
+                : rawGatewayIp
+                    ? `http://${rawGatewayIp}/`
+                    : null;
+
+            if (redirectUrl) {
+                window.location.href = redirectUrl;
+            }
+
             return true;
         }
         console.warn(
