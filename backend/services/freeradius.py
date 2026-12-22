@@ -1,7 +1,7 @@
 import logging
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 from zoneinfo import ZoneInfo
 
@@ -34,10 +34,11 @@ class FreeRADIUSService:
             return 0
         try:
             if expiration_time.tzinfo is None:
-                expiration_time = expiration_time.replace(tzinfo=TANZANIA_TZ)
+                # DB stores naive timestamps in UTC; treat them as such.
+                expiration_time = expiration_time.replace(tzinfo=timezone.utc)
             else:
-                expiration_time = expiration_time.astimezone(TANZANIA_TZ)
-            return max(0, int((expiration_time - datetime.now(TANZANIA_TZ)).total_seconds()))
+                expiration_time = expiration_time.astimezone(timezone.utc)
+            return max(0, int((expiration_time - datetime.now(timezone.utc)).total_seconds()))
         except (OverflowError, TypeError, ValueError):
             return 0
 
