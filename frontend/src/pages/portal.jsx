@@ -880,26 +880,27 @@ async function submitOmadaLogin(
 }
  
 /**
- * Send the buyer back to the WiFiDog/OpenWrt gateway after a successful
- * payment or voucher redemption.
+ * Validate a WiFiDog payment/voucher token against the backend auth server
+ * after a successful payment or voucher redemption.
+ *
+ * The previous implementation navigated the client browser to
+ * http://<router-ip>:2060/wifidog/auth, which the client cannot reach
+ * (net::ERR_CONNECTION_TIMED_OUT). WiFiDog authorization is enforced by the
+ * gateway calling the auth server, so the portal only needs to confirm the
+ * token is valid here; the router's periodic auth check then opens internet.
  */
-function submitWifidogLogin(
+async function submitWifidogLogin(
     gatewayIp,
     gatewayPort,
     authToken,
-    destination
+    destination,
+    gwId,
+    buyerMac
 ) {
-    const rawGatewayIp = String(gatewayIp || "")
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/+$/, "");
- 
     const token = String(authToken || "").trim();
-    const port = String(gatewayPort || "2060").trim();
- 
-    if (!rawGatewayIp || !token) {
+    if (!token) {
         console.error(
-            "Cannot start WiFiDog login: gateway IP or authentication token is missing.",
+            "Cannot authenticate WiFiDog session: authentication token is missing.",
             {
                 gatewayIp,
                 hasAuthToken: Boolean(token),
@@ -907,27 +908,41 @@ function submitWifidogLogin(
         );
         return false;
     }
- 
-    const hasExplicitPort = /:\d+$/.test(rawGatewayIp);
-    const gatewayHost = hasExplicitPort || !port
-        ? rawGatewayIp
-        : `${rawGatewayIp}:${port}`;
- 
+
     const params = new URLSearchParams({
+        stage: "login",
         token,
     });
- 
-    if (destination) {
-        params.set("url", destination);
+    if (gwId) {
+        params.set("gw_id", String(gwId));
     }
- 
-    const loginUrl =
-        `http://${gatewayHost}/wifidog/auth?${params.toString()}`;
- 
-    console.log("Redirecting to WiFiDog token authentication:", loginUrl);
- 
-    window.location.href = loginUrl;
-    return true;
+    if (buyerMac) {
+        params.set("mac", String(buyerMac));
+    }
+
+    const authBase = /^https?:\/\//i.test(String(API_BASE_URL))
+        ? String(API_BASE_URL).replace(/\/+$/, "")
+        : window.location.origin;
+
+    const authUrl = `${authBase}/wifidog/auth?${params.toString()}`;
+
+    try {
+        const response = await fetch(authUrl, { method: "GET" });
+        const text = await response.text();
+        if (response.ok && text.trim().startsWith("Auth: 1")) {
+            console.log("WiFiDog token authentication succeeded:", text.trim());
+            return true;
+        }
+        console.warn(
+            "WiFiDog token authentication failed:",
+            response.status,
+            text.trim()
+        );
+        return false;
+    } catch (error) {
+        console.error("WiFiDog token authentication request failed:", error);
+        return false;
+    }
 }
  
 function PkgIcon({ kind }) {
@@ -1405,7 +1420,7 @@ function Portal() {
         }
  
         sessionCheck
-            .then((session) => {
+            .then(async (session) => {
                 if (
                     cancelled ||
                     !session.active ||
@@ -1418,13 +1433,15 @@ function Portal() {
                         "The active WiFi session has no authorization token."
                     );
                 }
- 
+
                 wifidogLoginStartedRef.current.add(sessionKey);
-                const loginStarted = submitWifidogLogin(
+                const loginStarted = await submitWifidogLogin(
                     effectiveGatewayIp,
                     gatewayPort,
                     session.auth_token,
-                    destination
+                    destination,
+                    effectiveGwId,
+                    normalizeMac(buyerMac)
                 );
                 if (!loginStarted) {
                     setUiMessage(
@@ -1455,9 +1472,10 @@ function Portal() {
         gatewayPort,
         destination,
         API_BASE_URL,
+        effectiveGwId,
     ]);
- 
-    // ================================================================
+
+
     // PAYMENT STATUS POLLING
     // ================================================================
  
@@ -1540,12 +1558,14 @@ function Portal() {
                             return;
                         }
  
-                        const loginStarted = isWifidogGateway
+                        const loginStarted = await (isWifidogGateway
                             ? submitWifidogLogin(
                                 effectiveGatewayIp,
                                 gatewayPort,
                                 payment.auth_token,
-                                destination
+                                destination,
+                                effectiveGwId,
+                                normalizeMac(buyerMac)
                             )
                             : submitHotspotLogin(
                                 linkLogin,
@@ -1553,7 +1573,7 @@ function Portal() {
                                 normalizeMac(buyerMac),
                                 payment.auth_token,
                                 destination
-                            );
+                            ));
  
                         if (!loginStarted) {
                             setUiMessage(
@@ -1623,6 +1643,7 @@ function Portal() {
         omadaPortalTime,
         omadaRedirectUrl,
         API_BASE_URL,
+        gatewayPort,
     ]);
  
     // ================================================================
@@ -1925,12 +1946,14 @@ function Portal() {
                         return;
                     }
  
-                    const loginStarted = isWifidogGateway
+                    const loginStarted = await (isWifidogGateway
                         ? submitWifidogLogin(
                             effectiveGatewayIp,
                             gatewayPort,
                             result.auth_token,
-                            destination
+                            destination,
+                            effectiveGwId,
+                            normalizeMac(buyerMac)
                         )
                         : submitHotspotLogin(
                             linkLogin,
@@ -1938,7 +1961,7 @@ function Portal() {
                             normalizeMac(buyerMac),
                             result.auth_token,
                             destination
-                        );
+                        ));
  
                     if (loginStarted) {
                         setUiMessage(
