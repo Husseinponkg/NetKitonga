@@ -965,7 +965,7 @@ async function submitWifidogLogin(
                     ? destination
                     : rawGatewayIp
                         ? `http://${rawGatewayIp}/`
-                        : null;
+                        : "http://captive.apple.com/";
 
             if (redirectUrl) {
                 window.location.href = redirectUrl;
@@ -1241,6 +1241,7 @@ function Portal() {
     const effectiveGatewayIp =
         routerIp ||
         resolvedRouter?.router_ip ||
+        resolvedRouter?.ip_address ||
         "";
  
     const effectiveGwId =
@@ -1334,7 +1335,10 @@ function Portal() {
                 routerId || routerResolution?.router_id || null;
  
             const effectiveRouterIp =
-                routerIp || routerResolution?.router_ip || "";
+                routerIp ||
+                routerResolution?.router_ip ||
+                routerResolution?.ip_address ||
+                "";
  
             let url;
  
