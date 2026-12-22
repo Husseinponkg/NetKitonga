@@ -932,23 +932,14 @@ async function submitWifidogLogin(
         if (response.ok && text.trim().startsWith("Auth: 1")) {
             console.log("WiFiDog token authentication succeeded:", text.trim());
 
-            // After the auth server validates the token, redirect the client
-            // to an HTTP URL so the Ruijie router intercepts the request and
-            // performs its own WiFiDog auth check. The router finds the active
-            // session (already validated above) and grants internet access.
-            const rawGatewayIp = String(gatewayIp || "")
-                .trim()
-                .replace(/^https?:\/\//i, "")
-                .replace(/\/+$/, "");
-
-            const redirectUrl = destination && destination.startsWith("http://")
-                ? destination
-                : rawGatewayIp
-                    ? `http://${rawGatewayIp}/`
-                    : null;
-
-            if (redirectUrl) {
-                window.location.href = redirectUrl;
+            // After the auth server validates the token, send the client to the
+            // destination they originally requested. The Ruijie router intercepts
+            // the request and performs its own WiFiDog auth check against this
+            // server, finds the active session (validated above), and grants
+            // internet access. Redirecting to the router IP would keep the
+            // client inside the captive portal and cause a redirect loop.
+            if (destination && /^https?:\/\//i.test(destination)) {
+                window.location.href = destination;
             }
 
             return true;
