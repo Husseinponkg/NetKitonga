@@ -947,12 +947,37 @@ async function submitWifidogLogin(
         if (response.ok && text.trim().startsWith("Auth: 1")) {
             console.log("WiFiDog token authentication succeeded:", text.trim());
 
-            // Mark the session as validated. The Ruijie router performs its own
-            // periodic WiFiDog auth check against this server; it will find the
-            // active session created during payment/voucher redemption and grant
-            // internet access automatically. No client-side redirect is needed —
-            // redirecting triggers the router's captive portal to send the client
-            // back here, causing an infinite reload loop.
+            // Mark this session as validated so if the router sends the client
+            // back to the portal after the auth check, we do not re-validate and
+            // re-redirect, causing an infinite loop.
+            try {
+                sessionStorage.setItem("wifidog_validated", "1");
+            } catch {
+                // sessionStorage may be unavailable in private/incognito modes.
+            }
+
+            // After the auth server validates the token, send the client to an
+            // external HTTP URL. The Ruijie router intercepts the request, runs
+            // its own WiFiDog auth check against this server, finds the active
+            // session (validated above), and grants internet access. The client
+            // never actually loads the external site — the router handles the
+            // auth check and opens the firewall.
+            const rawGatewayIp = String(gatewayIp || "")
+                .trim()
+                .replace(/^https?:\/\//i, "")
+                .replace(/\/+$/, "");
+
+            const redirectUrl =
+                destination && /^https?:\/\//i.test(destination)
+                    ? destination
+                    : rawGatewayIp
+                        ? `http://${rawGatewayIp}/`
+                        : "http://example.com/";
+
+            if (redirectUrl) {
+                window.location.href = redirectUrl;
+            }
+
             return true;
         }
         console.warn(
@@ -1019,7 +1044,7 @@ function Portal() {
     const [isOmadaRetrying, setIsOmadaRetrying] = useState(false);
  
     const [resolvedRouter, setResolvedRouter] = useState(null);
- 
+
     // Remembers which catalog URL is already on screen so the effect that
     // re-runs after a gateway resolution does not fetch it twice.
     const loadedCatalogUrlRef = useRef(null);
@@ -1230,6 +1255,29 @@ function Portal() {
         queryParams.get("gw_address") ||
         queryParams.get("gateway_ip") ||
         effectiveGatewayIp;
+
+    // If the session was already validated (e.g. the router sent the client
+    // back to the portal after the WiFiDog auth check), redirect away again so
+    // the router's own auth check can grant internet. This breaks the redirect
+    // loop without re-running the portal flow.
+    useEffect(() => {
+        if (sessionStorage.getItem("wifidog_validated") === "1") {
+            sessionStorage.removeItem("wifidog_validated");
+            const rawGatewayIp = String(wifidogGatewayIp || "")
+                .trim()
+                .replace(/^https?:\/\//i, "")
+                .replace(/\/+$/, "");
+            const redirectUrl =
+                destination && /^https?:\/\//i.test(destination)
+                    ? destination
+                    : rawGatewayIp
+                        ? `http://${rawGatewayIp}/`
+                        : "http://example.com/";
+            if (redirectUrl) {
+                window.location.replace(redirectUrl);
+            }
+        }
+    }, []);
 
     const effectiveGwId =
         gwId ||
