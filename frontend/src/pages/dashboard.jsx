@@ -107,17 +107,7 @@
     ];
 
     return (
-      <div className="income-root" style={{
-        minHeight: "100vh",
-        background: "#000000",
-        fontFamily: "'Inter', 'Helvetica Neue', system-ui, -apple-system, sans-serif",
-        display: "flex",
-        margin: 0,
-        padding: 0,
-        color: "#ffffff",
-        position: "relative",
-        overflow: "hidden",
-      }}>
+      <div className="income-root">
         {/* Overlay */}
         <div
           className={`sidebar-overlay ${sidebarOpen ? "open" : ""}`}
