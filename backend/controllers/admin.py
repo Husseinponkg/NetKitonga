@@ -860,7 +860,7 @@ class AdminController:
 
     async def terminate_session(self, session_id: str) -> Dict[str, Any]:
         try:
-            terminated = await terminate_active_session(session_id)
+            result = await terminate_active_session(session_id)
         except (OmadaConfigurationError, OmadaControllerError) as exc:
             raise HTTPException(
                 status_code=502,
@@ -871,9 +871,12 @@ class AdminController:
             ) from exc
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Database error: {str(e)}")
-        if not terminated:
+        if not result["terminated"]:
             raise HTTPException(status_code=404, detail="Session not found.")
-        return {"message": "Session terminated successfully."}
+        response: Dict[str, Any] = {"message": "Session terminated successfully."}
+        if result.get("coa"):
+            response["coa"] = result["coa"]
+        return response
 
     async def delete_session(self, session_id: str) -> Dict[str, Any]:
         conn = await connection()

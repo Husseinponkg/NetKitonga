@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from config.db import connection
 from services.omada import OmadaControllerError, OmadaService
@@ -12,12 +12,13 @@ logger = logging.getLogger(__name__)
 async def terminate_session(
     session_id: str,
     tenant_id: Optional[int] = None,
-) -> bool:
+) -> Dict[str, Any]:
     conn = await connection()
     context = None
     driver_type = None
     router_id = None
     buyer_mac = None
+    coa_result: Optional[Dict[str, Any]] = None
     try:
         async with conn.cursor() as cursor:
             if tenant_id is None:
@@ -45,7 +46,7 @@ async def terminate_session(
 
             terminated_session = await cursor.fetchone()
             if not terminated_session:
-                return False
+                return {"terminated": False, "coa": None}
 
             router_id = terminated_session[1]
 
@@ -101,6 +102,7 @@ async def terminate_session(
                 coa_result,
             )
         except Exception:
+            coa_result = {"status": "error", "detail": "CoA request raised an exception"}
             logger.exception(
                 "CoA disconnect failed for session %s on router %s",
                 session_id,
@@ -135,7 +137,7 @@ async def terminate_session(
         finally:
             await conn2.close()
 
-    return True
+    return {"terminated": True, "coa": coa_result}
 
 
 async def expire_due_sessions(batch_size: int = 10) -> int:

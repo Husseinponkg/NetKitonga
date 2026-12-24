@@ -34,10 +34,10 @@ async def list_active_sessions(tenant_id: int):
     finally:
         await conn.close()
 
-@session_endpoints.post("/terminate", response_model=Dict[str, str])
+@session_endpoints.post("/terminate", response_model=Dict[str, Any])
 async def terminate_session(payload: SessionTerminate):
     try:
-        terminated = await terminate_active_session(
+        result = await terminate_active_session(
             payload.session_id,
             tenant_id=payload.tenant_id,
         )
@@ -50,6 +50,9 @@ async def terminate_session(payload: SessionTerminate):
             ),
         ) from exc
 
-    if not terminated:
+    if not result["terminated"]:
         raise HTTPException(status_code=404, detail="Active session not found.")
-    return {"message": "Session terminated successfully."}
+    response: Dict[str, Any] = {"message": "Session terminated successfully."}
+    if result.get("coa"):
+        response["coa"] = result["coa"]
+    return response
