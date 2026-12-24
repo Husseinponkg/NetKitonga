@@ -4,6 +4,7 @@ from typing import Optional
 
 from config.db import connection
 from services.omada import OmadaControllerError, OmadaService
+from services.radius_coa import disconnect_session_by_router
 
 logger = logging.getLogger(__name__)
 
@@ -15,6 +16,8 @@ async def terminate_session(
     conn = await connection()
     context = None
     driver_type = None
+    router_id = None
+    buyer_mac = None
     try:
         async with conn.cursor() as cursor:
             if tenant_id is None:
@@ -44,6 +47,20 @@ async def terminate_session(
             if not terminated_session:
                 return False
 
+            router_id = terminated_session[1]
+
+            await cursor.execute(
+                """
+                SELECT b.buyer_mac
+                FROM active_sessions AS s
+                JOIN buyers AS b ON b.id = s.buyer_id
+                WHERE s.session_id = %s;
+                """,
+                (session_id,),
+            )
+            buyer_row = await cursor.fetchone()
+            buyer_mac = buyer_row[0] if buyer_row else None
+
             await cursor.execute(
                 """
                 SELECT client_mac, site, ssid_name
@@ -56,7 +73,7 @@ async def terminate_session(
             if not context:
                 await cursor.execute(
                     "SELECT driver_type FROM routers WHERE id = %s;",
-                    (terminated_session[1],),
+                    (router_id,),
                 )
                 router = await cursor.fetchone()
                 driver_type = router[0] if router else None
@@ -66,6 +83,29 @@ async def terminate_session(
         raise
     finally:
         await conn.close()
+
+    # MikroTik RADIUS: push a Disconnect-Request (CoA) so the NAS
+    # actually kicks the client instead of only marking it terminated in DB.
+    if driver_type == "mikrotik_radius" and buyer_mac:
+        try:
+            coa_result = await disconnect_session_by_router(
+                router_id=router_id,
+                session_id=session_id,
+                username=buyer_mac,
+                calling_station_id=buyer_mac,
+            )
+            logger.info(
+                "CoA disconnect for session %s on router %s: %s",
+                session_id,
+                router_id,
+                coa_result,
+            )
+        except Exception:
+            logger.exception(
+                "CoA disconnect failed for session %s on router %s",
+                session_id,
+                router_id,
+            )
 
     if not context and driver_type == "tplink_radius":
         raise OmadaControllerError(
@@ -81,19 +121,19 @@ async def terminate_session(
             context[2],
         )
 
-        conn = await connection()
+        conn2 = await connection()
         try:
-            async with conn.cursor() as cursor:
+            async with conn2.cursor() as cursor:
                 await cursor.execute(
                     "DELETE FROM omada_client_sessions WHERE session_id = %s;",
                     (session_id,),
                 )
-                await conn.commit()
+            await conn2.commit()
         except Exception:
-            await conn.rollback()
+            await conn2.rollback()
             raise
         finally:
-            await conn.close()
+            await conn2.close()
 
     return True
 
