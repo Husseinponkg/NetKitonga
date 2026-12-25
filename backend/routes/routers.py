@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, status, Query, HTTPException, Depends
 from fastapi.responses import PlainTextResponse, RedirectResponse
@@ -156,6 +157,33 @@ async def wifidog_auth(
                     return PlainTextResponse("Auth: 0")
 
                 normalized_mac = normalize_mac(mac) if mac else None
+
+                # If the token exists but no active session matches (expired or
+                # terminated), invalidate it so the portal stops retrying a dead
+                # token and causing a redirect loop.
+                await cursor.execute(
+                    """
+                    SELECT s.status, s.expiration_time
+                    FROM payments AS p
+                    JOIN active_sessions AS s ON s.payment_id = p.id
+                    WHERE p.auth_token = %s
+                    LIMIT 1
+                    """,
+                    (token,),
+                )
+                token_row = await cursor.fetchone()
+                if token_row and (
+                    token_row[0] != "active"
+                    or token_row[1] is None
+                    or token_row[1] <= datetime.now(timezone.utc)
+                ):
+                    await cursor.execute(
+                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                        (token,),
+                    )
+                    await conn.commit()
+                    return PlainTextResponse("Auth: 0")
+
                 await cursor.execute(
                     """
                     SELECT GREATEST(

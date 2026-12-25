@@ -882,6 +882,19 @@ class AdminController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
+                # Invalidate the auth token so the captive portal
+                # stops trying to re-authenticate with a dead session.
+                await cursor.execute(
+                    """
+                    UPDATE payments AS p
+                    SET auth_token = NULL
+                    FROM active_sessions AS s
+                    WHERE p.id = s.payment_id
+                      AND s.session_id = %s
+                      AND p.auth_token IS NOT NULL
+                    """,
+                    (session_id,),
+                )
                 await cursor.execute("DELETE FROM omada_client_sessions WHERE session_id = %s;", (session_id,))
                 await cursor.execute("DELETE FROM active_sessions WHERE session_id = %s RETURNING id;", (session_id,))
                 deleted = await cursor.fetchone()
@@ -901,6 +914,7 @@ class AdminController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
+                await cursor.execute("UPDATE payments SET auth_token = NULL WHERE auth_token IS NOT NULL;")
                 await cursor.execute("DELETE FROM omada_client_sessions;")
                 await cursor.execute("DELETE FROM active_sessions;")
                 await conn.commit()

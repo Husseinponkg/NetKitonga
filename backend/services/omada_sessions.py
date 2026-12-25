@@ -50,6 +50,20 @@ async def terminate_session(
 
             router_id = terminated_session[1]
 
+            # Invalidate the auth token so the captive portal
+            # stops trying to re-authenticate with a dead session.
+            await cursor.execute(
+                """
+                UPDATE payments AS p
+                SET auth_token = NULL
+                FROM active_sessions AS s
+                WHERE p.id = s.payment_id
+                  AND s.session_id = %s
+                  AND p.auth_token IS NOT NULL
+                """,
+                (session_id,),
+            )
+
             await cursor.execute(
                 """
                 SELECT b.buyer_mac
@@ -173,6 +187,23 @@ async def expire_due_sessions(batch_size: int = 10) -> int:
                 (batch_size,),
             )
             sessions = await cursor.fetchall()
+            await conn.commit()
+
+            # Also invalidate auth tokens for any terminated/expired sessions
+            # that still have one, so the captive portal stops retrying dead tokens.
+            await cursor.execute(
+                """
+                UPDATE payments AS p
+                SET auth_token = NULL
+                FROM active_sessions AS s
+                WHERE p.id = s.payment_id
+                  AND p.auth_token IS NOT NULL
+                  AND (
+                      s.status != 'active'
+                      OR s.expiration_time <= NOW()
+                  )
+                """
+            )
             await conn.commit()
     except Exception:
         await conn.rollback()
