@@ -172,17 +172,22 @@ async def wifidog_auth(
                     (token,),
                 )
                 token_row = await cursor.fetchone()
-                if token_row and (
-                    token_row[0] != "active"
-                    or token_row[1] is None
-                    or token_row[1] <= datetime.now(timezone.utc)
-                ):
-                    await cursor.execute(
-                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
-                        (token,),
+                if token_row:
+                    exp_time = token_row[1]
+                    if exp_time is not None and exp_time.tzinfo is None:
+                        exp_time = exp_time.replace(tzinfo=timezone.utc)
+                    is_expired = (
+                        token_row[0] != "active"
+                        or token_row[1] is None
+                        or (exp_time is not None and exp_time <= datetime.now(timezone.utc))
                     )
-                    await conn.commit()
-                    return PlainTextResponse("Auth: 0")
+                    if is_expired:
+                        await cursor.execute(
+                            "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                            (token,),
+                        )
+                        await conn.commit()
+                        return PlainTextResponse("Auth: 0")
 
                 await cursor.execute(
                     """
