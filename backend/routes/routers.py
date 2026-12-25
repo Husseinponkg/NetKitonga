@@ -203,7 +203,7 @@ async def wifidog_auth(
                       AND LOWER(TRIM(r.gw_id)) = LOWER(TRIM(%s))
                       AND s.status = 'active'
                       AND s.expiration_time > NOW()
-                      AND (%s::text IS NULL OR UPPER(b.buyer_mac) = UPPER(%s))
+                      AND (%s::text IS NULL OR regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s)
                       AND (
                           %s::text IS NULL
                           OR s.assigned_ip = %s
@@ -255,7 +255,7 @@ async def wifidog_auth(
                 """
                 SELECT id
                 FROM buyers
-                WHERE tenant_id = %s AND UPPER(buyer_mac) = UPPER(%s)
+                WHERE tenant_id = %s AND regexp_replace(upper(buyer_mac), '[^0-9A-F]', '', 'g') = %s
                 LIMIT 1;
                 """,
                 (router_tenant_id, normalized_mac),
