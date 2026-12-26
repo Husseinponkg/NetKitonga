@@ -144,9 +144,18 @@ async def wifidog_auth(
 ):
     """WiFiDog auth-server callback.
 
+    The GATEWAY calls this (not the customer's browser):
+
+      * stage=login     - once, after the browser was sent to
+                          http://<gw_address>:<gw_port>/wifidog/auth?token=...
+      * stage=counters  - about every minute for every connected client.
+                          Answering "Auth: 0" disconnects the client, which is
+                          how expiry and tenant termination are enforced.
+      * stage=logout    - the client was logged out.
+
     For stage=login, validate the token created during voucher/payment
-    activation against an unexpired active session. For normal gateway
-    auth checks, preserve the existing MAC/IP session lookup.
+    activation against an unexpired active session. For the other stages,
+    use the MAC/IP session lookup.
     """
     conn = await connection()
     try:
@@ -206,6 +215,7 @@ async def wifidog_auth(
                       AND (%s::text IS NULL OR regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s)
                       AND (
                           %s::text IS NULL
+                          OR s.assigned_ip IS NULL
                           OR s.assigned_ip = %s
                           OR s.assigned_ip = '0.0.0.0'
                       )
@@ -227,6 +237,7 @@ async def wifidog_auth(
                 return PlainTextResponse("Auth: 0")
 
             # Standard WiFiDog status check by gateway ID and client MAC.
+            # (stage=counters, stage=logout and plain checks end up here.)
             if not gw_id or not mac:
                 return PlainTextResponse("Auth: 0")
 
@@ -321,10 +332,18 @@ async def wifidog_login(
     mac: Optional[str] = Query(None),
     ip: Optional[str] = Query(None),
     url: Optional[str] = Query(None),
+    gw_address: Optional[str] = Query(None),
+    gw_port: Optional[str] = Query(None),
 ):
+    # Keep gw_address / gw_port: the portal needs them to send the customer
+    # back to the gateway (http://gw_address:gw_port/wifidog/auth?token=...).
     params = []
     if gw_id:
         params.append(f"gw_id={quote(str(gw_id), safe='')}")
+    if gw_address:
+        params.append(f"gw_address={quote(str(gw_address), safe='')}")
+    if gw_port:
+        params.append(f"gw_port={quote(str(gw_port), safe='')}")
     if mac:
         params.append(f"mac={quote(str(mac), safe='')}")
     if ip:
@@ -341,10 +360,16 @@ async def wifidog_portal(
     mac: Optional[str] = Query(None),
     ip: Optional[str] = Query(None),
     url: Optional[str] = Query(None),
+    gw_address: Optional[str] = Query(None),
+    gw_port: Optional[str] = Query(None),
 ):
     params = []
     if gw_id:
         params.append(f"gw_id={quote(str(gw_id), safe='')}")
+    if gw_address:
+        params.append(f"gw_address={quote(str(gw_address), safe='')}")
+    if gw_port:
+        params.append(f"gw_port={quote(str(gw_port), safe='')}")
     if mac:
         params.append(f"mac={quote(str(mac), safe='')}")
     if ip:
