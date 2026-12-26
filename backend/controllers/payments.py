@@ -217,6 +217,7 @@ class PaymentController:
         buyer_mac: str,
     ) -> Dict[str, Any]:
         normalized_mac = normalize_mac(buyer_mac)
+        compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
         if not normalized_mac:
             raise HTTPException(status_code=400, detail="Invalid buyer MAC address.")
 
@@ -230,14 +231,14 @@ class PaymentController:
                     JOIN payments AS p ON p.id = s.payment_id
                     JOIN buyers AS b ON b.id = s.buyer_id
                     WHERE s.router_id = %s
-                      AND UPPER(b.buyer_mac) = UPPER(%s)
+                      AND regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s
                       AND s.status = 'active'
                       AND s.expiration_time > NOW()
                       AND p.status = 'completed'
                     ORDER BY s.expiration_time DESC
                     LIMIT 1;
                     """,
-                    (router_id, normalized_mac),
+                    (router_id, compact_mac),
                 )
                 session = await cursor.fetchone()
                 if not session:
