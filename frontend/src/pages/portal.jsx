@@ -19,14 +19,6 @@ async function safeJson(response) {
     }
     return response.json();
 }
-
-// ====================================================================
-// PAYMENT PROVIDERS
-// --------------------------------------------------------------------
-// Logos are served from the site root (the files in /var/www/netkitonga,
-// i.e. the frontend "public" folder). If an image fails to load, the
-// provider name is shown instead.
-// ====================================================================
 const PROVIDERS = [
    { 
     id: "Mpesa", 
@@ -914,37 +906,66 @@ async function submitOmadaLogin(
  */
 function submitWifidogLogin(gatewayIp, gatewayPort, authToken) {
     const token = String(authToken || "").trim();
-    const host = String(gatewayIp || "")
-        .trim()
-        .replace(/^https?:\/\//i, "")
-        .replace(/\/.*$/, "")
-        .split(":")[0];
-    const port = String(gatewayPort || "2060").trim() || "2060";
+    const rawAddress = String(gatewayIp || "").trim();
 
-    if (!token || !host) {
+    if (!token || !rawAddress) {
         console.error("WiFiDog login cannot start.", {
             hasToken: Boolean(token),
-            host,
+            hasGatewayAddress: Boolean(rawAddress),
         });
         return false;
     }
 
-    // Do not send the same token to the gateway again within 5 minutes.
-    // This stops an endless loop if the gateway sends the client back here.
+    // Accept either a hostname/IP or a full http(s) URL. If the address
+    // already contains a port, preserve it unless gw_port was supplied.
+    let gatewayUrl;
+    try {
+        gatewayUrl = new URL(
+            /^[a-z][a-z0-9+.-]*:\/\//i.test(rawAddress)
+                ? rawAddress
+                : `http://${rawAddress}`
+        );
+    } catch (error) {
+        console.error("Invalid WiFiDog gateway address:", rawAddress);
+        return false;
+    }
+
+    if (!["http:", "https:"].includes(gatewayUrl.protocol)) {
+        console.error("Unsupported WiFiDog gateway protocol:", gatewayUrl.protocol);
+        return false;
+    }
+
+    const host = gatewayUrl.hostname;
+    const port = String(
+        gatewayPort || gatewayUrl.port || "2060"
+    ).trim();
+
+    if (!host || !/^\d{1,5}$/.test(port) || Number(port) < 1 || Number(port) > 65535) {
+        console.error("Invalid WiFiDog gateway host or port:", { host, port });
+        return false;
+    }
+
+    // Suppress only rapid duplicate redirects. A five-minute lock can prevent
+    // a customer from retrying after the gateway returns them to the portal.
     const guardKey = `wifidog_redirect_${token}`;
     try {
         const last = Number(sessionStorage.getItem(guardKey) || 0);
-        if (Date.now() - last < 300000) {
-            return true;
+        if (Date.now() - last < 3000) {
+            console.warn("WiFiDog redirect was attempted moments ago; skipping duplicate.");
+            return false;
         }
         sessionStorage.setItem(guardKey, String(Date.now()));
     } catch (error) {
         // sessionStorage can be blocked in captive-portal browsers.
     }
 
-    window.location.href =
-        `http://${host}:${port}/wifidog/auth?token=${encodeURIComponent(token)}`;
+    const authority = port ? `${host.includes(":") ? `[${host}]` : host}:${port}` : host;
+    const loginUrl = `${gatewayUrl.protocol}//${authority}/wifidog/auth?token=${encodeURIComponent(token)}`;
 
+    console.info("Starting WiFiDog gateway login:", {
+        gateway: `${gatewayUrl.protocol}//${authority}`,
+    });
+    window.location.assign(loginUrl);
     return true;
 }
 
@@ -1141,8 +1162,23 @@ function Portal() {
         // ignore
     }
 
-    const wifidogGatewayIp = urlGwAddress || savedGwAddress || "";
-    const wifidogGatewayPort = urlGwPort || savedGwPort || "2060";
+    // Prefer the gateway values supplied by WiFiDog. If they were not
+    // included in the captive URL, fall back to the router resolved by gw_id.
+    // The router API's router_ip/ip_address fields are also used by the portal
+    // elsewhere; do not invent a different address for the WiFiDog redirect.
+    const wifidogGatewayIp =
+        urlGwAddress ||
+        savedGwAddress ||
+        routerIp ||
+        resolvedRouter?.router_ip ||
+        resolvedRouter?.ip_address ||
+        "";
+
+    const wifidogGatewayPort =
+        urlGwPort ||
+        savedGwPort ||
+        resolvedRouter?.gw_port ||
+        "";
 
     // ================================================================
     // SESSION TENANT
@@ -2453,4 +2489,4 @@ function Portal() {
     );
 }
 
-export default Portal;
+export default Portal; 
