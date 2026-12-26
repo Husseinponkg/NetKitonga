@@ -904,7 +904,14 @@ async function submitOmadaLogin(
  *
  * Returns true when the redirect to the gateway was started.
  */
-function submitWifidogLogin(gatewayIp, gatewayPort, authToken) {
+function submitWifidogLogin(
+    gatewayIp,
+    gatewayPort,
+    authToken,
+    destination,
+    gatewayId,
+    buyerMac,
+) {
     const token = String(authToken || "").trim();
     const rawAddress = String(gatewayIp || "").trim();
 

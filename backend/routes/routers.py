@@ -166,6 +166,7 @@ async def wifidog_auth(
                     return PlainTextResponse("Auth: 0")
 
                 normalized_mac = normalize_mac(mac) if mac else None
+                compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
 
                 # If the token exists but no active session matches (expired or
                 # terminated), invalidate it so the portal stops retrying a dead
@@ -225,8 +226,8 @@ async def wifidog_auth(
                     (
                         token,
                         gw_id,
-                        normalized_mac,
-                        normalized_mac,
+                        compact_mac,
+                        compact_mac,
                         ip,
                         ip,
                     ),
@@ -258,6 +259,7 @@ async def wifidog_auth(
 
             router_id, router_tenant_id = router_row
             normalized_mac = normalize_mac(mac)
+            compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
             if not normalized_mac:
                 return PlainTextResponse("Auth: 0")
 
@@ -269,7 +271,7 @@ async def wifidog_auth(
                 WHERE tenant_id = %s AND regexp_replace(upper(buyer_mac), '[^0-9A-F]', '', 'g') = %s
                 LIMIT 1;
                 """,
-                (router_tenant_id, normalized_mac),
+                (router_tenant_id, compact_mac),
             )
             buyer_row = await cursor.fetchone()
             if not buyer_row:
