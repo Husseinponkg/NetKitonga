@@ -1495,7 +1495,7 @@ function Portal() {
         }
 
         sessionCheck
-            .then((session) => {
+            .then(async (session) => {
                 if (
                     cancelled ||
                     !session.active ||
