@@ -1510,10 +1510,13 @@ function Portal() {
                 }
 
                 wifidogLoginStartedRef.current.add(sessionKey);
-                const loginStarted = submitWifidogLogin(
+                const loginStarted = await submitWifidogLogin(
                     wifidogGatewayIp,
                     wifidogGatewayPort,
-                    session.auth_token
+                    session.auth_token,
+                    destination,
+                    effectiveGwId,
+                    normalizeMac(buyerMac),
                 );
                 if (!loginStarted) {
                     setUiMessage(
@@ -1629,17 +1632,20 @@ function Portal() {
                         }
 
                         const loginStarted = isWifidogGateway
-                            ? submitWifidogLogin(
+                            ? await submitWifidogLogin(
                                 wifidogGatewayIp,
                                 wifidogGatewayPort,
-                                payment.auth_token
+                                payment.auth_token,
+                                destination,
+                                effectiveGwId,
+                                normalizeMac(buyerMac),
                             )
                             : submitHotspotLogin(
                                 linkLogin,
                                 effectiveGatewayIp || routerIp,
                                 normalizeMac(buyerMac),
                                 payment.auth_token,
-                                destination
+                                destination,
                             );
 
                         if (!loginStarted) {
@@ -2014,18 +2020,21 @@ function Portal() {
                     }
 
                     const loginStarted = isWifidogGateway
-                        ? submitWifidogLogin(
-                            wifidogGatewayIp,
-                            wifidogGatewayPort,
-                            result.auth_token
-                        )
-                        : submitHotspotLogin(
-                            linkLogin,
-                            effectiveGatewayIp || routerIp,
-                            normalizeMac(buyerMac),
-                            result.auth_token,
-                            destination
-                        );
+                            ? await submitWifidogLogin(
+                                wifidogGatewayIp,
+                                wifidogGatewayPort,
+                                result.auth_token,
+                                destination,
+                                effectiveGwId,
+                                normalizeMac(buyerMac),
+                            )
+                            : submitHotspotLogin(
+                                linkLogin,
+                                effectiveGatewayIp || routerIp,
+                                normalizeMac(buyerMac),
+                                result.auth_token,
+                                destination,
+                            );
 
                     if (loginStarted) {
                         setUiMessage(
