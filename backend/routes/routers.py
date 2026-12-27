@@ -25,8 +25,15 @@ controller = RouterController()
 wifidog_router = APIRouter()
 
 
+# Maximum Timeout seconds advertised to the router so it polls counters
+# frequently enough to detect session expiry without waiting the full
+# remaining session time (which can be minutes).
+WIFIDOG_MAX_TIMEOUT = 30
+
+
 def _wifidog_authorized_response(remaining_seconds: int) -> PlainTextResponse:
-    return PlainTextResponse(f"Auth: 1\nTimeout: {remaining_seconds}\n")
+    capped = max(1, min(int(remaining_seconds), WIFIDOG_MAX_TIMEOUT))
+    return PlainTextResponse(f"Auth: 1\nTimeout: {capped}\n")
 
 
 def _wifidog_denied_response(reason: str) -> PlainTextResponse:
