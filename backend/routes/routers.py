@@ -212,10 +212,11 @@ async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None) -> P
                         "UPDATE active_sessions SET status = 'terminated' WHERE session_id = %s;",
                         (row[0],),
                     )
-                    await cursor.execute(
-                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
-                        (token,),
-                    ) if token else None
+                    if token:
+                        await cursor.execute(
+                            "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                            (token,),
+                        )
                     await conn.commit()
                 return _wifidog_denied_response("logout")
 
