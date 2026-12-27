@@ -28,7 +28,7 @@ wifidog_router = APIRouter()
 # Maximum Timeout seconds advertised to the router so it polls counters
 # frequently enough to detect session expiry without waiting the full
 # remaining session time (which can be minutes).
-WIFIDOG_MAX_TIMEOUT = 30
+WIFIDOG_MAX_TIMEOUT = 1
 
 
 def _wifidog_authorized_response(remaining_seconds: int) -> PlainTextResponse:
