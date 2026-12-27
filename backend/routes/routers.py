@@ -1,8 +1,9 @@
+import logging
 import os
 from datetime import datetime, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, status, Query, HTTPException, Depends
-from fastapi.responses import PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from typing import Dict, Any, Optional
 from models.routers import RouterRegister, RouterUpdate, RouterDelete, RouterResponse
 from controllers.routers import RouterController
@@ -10,7 +11,10 @@ from config.db import connection
 from utils.mac import normalize_mac
 from utils.subscription_access import require_active_subscription
 
-FRONTEND_URL = os.getenv("FRONTEND_URL", "https://netkitonga.com")
+FRONTEND_URL = os.getenv("FRONTEND_URL", "https://netkitonga.com").rstrip("/")
+
+# "uvicorn.error" is already configured, so INFO lines show in the server log
+logger = logging.getLogger("uvicorn.error")
 
 # Router CRUD/monitoring telemetry sub-router
 router = APIRouter()
@@ -23,6 +27,11 @@ wifidog_router = APIRouter()
 
 def _wifidog_authorized_response(remaining_seconds: int) -> PlainTextResponse:
     return PlainTextResponse(f"Auth: 1\nTimeout: {remaining_seconds}\n")
+
+
+def _wifidog_denied_response(reason: str) -> PlainTextResponse:
+    logger.warning("WiFiDog denied: %s", reason)
+    return PlainTextResponse("Auth: 0\n")
 
 
 @router.get("/lookup", response_model=Dict[str, Any])
@@ -157,13 +166,24 @@ async def wifidog_auth(
     activation against an unexpired active session. For the other stages,
     use the MAC/IP session lookup.
     """
+    # The token is a password, so only log whether one arrived.
+    logger.info(
+        "WiFiDog auth request: stage=%s gw_id=%s mac=%s ip=%s has_token=%s",
+        stage, gw_id, mac, ip, bool(token),
+    )
+    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token)
+    logger.info("WiFiDog auth answer: %r", response.body)
+    return response
+
+
+async def _wifidog_auth_decision(gw_id, mac, ip, stage, token) -> PlainTextResponse:
     conn = await connection()
     try:
         async with conn.cursor() as cursor:
             # WiFiDog gateway callback after the user completes portal login.
             if stage == "login":
                 if not token or not gw_id:
-                    return PlainTextResponse("Auth: 0")
+                    return _wifidog_denied_response("token or gw_id missing")
 
                 normalized_mac = normalize_mac(mac) if mac else None
                 compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
@@ -182,22 +202,28 @@ async def wifidog_auth(
                     (token,),
                 )
                 token_row = await cursor.fetchone()
-                if token_row:
-                    exp_time = token_row[1]
-                    if exp_time is not None and exp_time.tzinfo is None:
-                        exp_time = exp_time.replace(tzinfo=timezone.utc)
-                    is_expired = (
-                        token_row[0] != "active"
-                        or token_row[1] is None
-                        or (exp_time is not None and exp_time <= datetime.now(timezone.utc))
+                if not token_row:
+                    return _wifidog_denied_response(
+                        "no payment + active_sessions row for this token"
                     )
-                    if is_expired:
-                        await cursor.execute(
-                            "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
-                            (token,),
-                        )
-                        await conn.commit()
-                        return PlainTextResponse("Auth: 0")
+
+                exp_time = token_row[1]
+                if exp_time is not None and exp_time.tzinfo is None:
+                    exp_time = exp_time.replace(tzinfo=timezone.utc)
+                is_expired = (
+                    token_row[0] != "active"
+                    or exp_time is None
+                    or exp_time <= datetime.now(timezone.utc)
+                )
+                if is_expired:
+                    await cursor.execute(
+                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                        (token,),
+                    )
+                    await conn.commit()
+                    return _wifidog_denied_response(
+                        f"session status={token_row[0]} expires={token_row[1]}"
+                    )
 
                 await cursor.execute(
                     """
@@ -235,12 +261,14 @@ async def wifidog_auth(
                 session_row = await cursor.fetchone()
                 if session_row:
                     return _wifidog_authorized_response(session_row[0])
-                return PlainTextResponse("Auth: 0")
+                return _wifidog_denied_response(
+                    "token is valid but gw_id, MAC or IP does not match the session"
+                )
 
             # Standard WiFiDog status check by gateway ID and client MAC.
             # (stage=counters, stage=logout and plain checks end up here.)
             if not gw_id or not mac:
-                return PlainTextResponse("Auth: 0")
+                return _wifidog_denied_response("gw_id or mac missing")
 
             await cursor.execute(
                 """
@@ -255,13 +283,13 @@ async def wifidog_auth(
             )
             router_row = await cursor.fetchone()
             if not router_row:
-                return PlainTextResponse("Auth: 0")
+                return _wifidog_denied_response("gw_id is not registered")
 
             router_id, router_tenant_id = router_row
             normalized_mac = normalize_mac(mac)
             compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
             if not normalized_mac:
-                return PlainTextResponse("Auth: 0")
+                return _wifidog_denied_response("invalid MAC")
 
             # Scope MAC lookup to this router's tenant.
             await cursor.execute(
@@ -275,7 +303,7 @@ async def wifidog_auth(
             )
             buyer_row = await cursor.fetchone()
             if not buyer_row:
-                return PlainTextResponse("Auth: 0")
+                return _wifidog_denied_response("no buyer with this MAC")
 
             buyer_id = buyer_row[0]
 
@@ -323,9 +351,21 @@ async def wifidog_auth(
             if session_row:
                 return _wifidog_authorized_response(session_row[0])
 
-            return PlainTextResponse("Auth: 0")
+            return _wifidog_denied_response("no active session for this MAC")
     finally:
         await conn.close()
+
+
+def _portal_redirect(**values: Optional[str]) -> RedirectResponse:
+    # Keep gw_address / gw_port: the portal needs them to send the customer
+    # back to the gateway (http://gw_address:gw_port/wifidog/auth?token=...).
+    query = "&".join(
+        f"{name}={quote(str(value), safe='')}"
+        for name, value in values.items()
+        if value
+    )
+    suffix = f"?{query}" if query else ""
+    return RedirectResponse(url=f"{FRONTEND_URL}/portal{suffix}", status_code=302)
 
 
 @wifidog_router.get("/login")
@@ -337,49 +377,31 @@ async def wifidog_login(
     gw_address: Optional[str] = Query(None),
     gw_port: Optional[str] = Query(None),
 ):
-    # Keep gw_address / gw_port: the portal needs them to send the customer
-    # back to the gateway (http://gw_address:gw_port/wifidog/auth?token=...).
-    params = []
-    if gw_id:
-        params.append(f"gw_id={quote(str(gw_id), safe='')}")
-    if gw_address:
-        params.append(f"gw_address={quote(str(gw_address), safe='')}")
-    if gw_port:
-        params.append(f"gw_port={quote(str(gw_port), safe='')}")
-    if mac:
-        params.append(f"mac={quote(str(mac), safe='')}")
-    if ip:
-        params.append(f"ip={quote(str(ip), safe='')}")
-    if url:
-        params.append(f"url={quote(str(url), safe='')}")
-    query = f"?{'&'.join(params)}" if params else ""
-    return RedirectResponse(url=f"{FRONTEND_URL}/portal{query}", status_code=302)
+    logger.info(
+        "WiFiDog login: gw_id=%s gw_address=%s gw_port=%s mac=%s ip=%s",
+        gw_id, gw_address, gw_port, mac, ip,
+    )
+    return _portal_redirect(
+        gw_id=gw_id, gw_address=gw_address, gw_port=gw_port,
+        mac=mac, ip=ip, url=url,
+    )
 
 
 @wifidog_router.get("/portal")
-async def wifidog_portal(
-    gw_id: Optional[str] = Query(None),
-    mac: Optional[str] = Query(None),
-    ip: Optional[str] = Query(None),
-    url: Optional[str] = Query(None),
-    gw_address: Optional[str] = Query(None),
-    gw_port: Optional[str] = Query(None),
-):
-    params = []
-    if gw_id:
-        params.append(f"gw_id={quote(str(gw_id), safe='')}")
-    if gw_address:
-        params.append(f"gw_address={quote(str(gw_address), safe='')}")
-    if gw_port:
-        params.append(f"gw_port={quote(str(gw_port), safe='')}")
-    if mac:
-        params.append(f"mac={quote(str(mac), safe='')}")
-    if ip:
-        params.append(f"ip={quote(str(ip), safe='')}")
-    if url:
-        params.append(f"url={quote(str(url), safe='')}")
-    query = f"?{'&'.join(params)}" if params else ""
-    return RedirectResponse(url=f"{FRONTEND_URL}/portal{query}", status_code=302)
+async def wifidog_portal(gw_id: Optional[str] = Query(None)):
+    """The gateway sends the browser here AFTER a successful login.
+
+    Show a success page. Redirecting to the payment page from here makes
+    a successful login look like a failure.
+    """
+    logger.info("WiFiDog success page: gw_id=%s", gw_id)
+    return HTMLResponse(
+        '<!doctype html><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>Net Kitonga</title>'
+        '<body style="font-family:sans-serif;text-align:center;padding:48px 16px">'
+        '<h2>Umeunganishwa!</h2><p>You are connected to the internet.</p>'
+    )
 
 
 @wifidog_router.get("/msg")
