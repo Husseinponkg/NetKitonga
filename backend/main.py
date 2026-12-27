@@ -63,7 +63,7 @@ async def start_payment_retention_loop():
 async def session_expiration_loop():
     """Revoke expired router sessions and retry failed Omada disconnects."""
     while True:
-        await asyncio.sleep(15)
+        await asyncio.sleep(5)
         try:
             await expire_due_sessions()
         except Exception:
