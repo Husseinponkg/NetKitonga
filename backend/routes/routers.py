@@ -150,6 +150,7 @@ async def wifidog_auth(
     url: Optional[str] = Query(None),
     stage: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
+    logout: Optional[str] = Query(None),
 ):
     """WiFiDog auth-server callback.
 
@@ -171,15 +172,53 @@ async def wifidog_auth(
         "WiFiDog auth request: stage=%s gw_id=%s mac=%s ip=%s has_token=%s",
         stage, gw_id, mac, ip, bool(token),
     )
-    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token)
+    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout)
     logger.info("WiFiDog auth answer: %r", response.body)
     return response
 
 
-async def _wifidog_auth_decision(gw_id, mac, ip, stage, token) -> PlainTextResponse:
+async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None) -> PlainTextResponse:
     conn = await connection()
     try:
         async with conn.cursor() as cursor:
+            # WiFiDog logout: terminate the active session and disconnect the client.
+            if stage == "logout" or logout == "1":
+                # Find and terminate the session by token or MAC
+                if token:
+                    await cursor.execute(
+                        "SELECT s.session_id FROM active_sessions AS s "
+                        "JOIN payments AS p ON p.id = s.payment_id "
+                        "WHERE p.auth_token = %s AND s.status = 'active' "
+                        "LIMIT 1;",
+                        (token,),
+                    )
+                elif mac and gw_id:
+                    normalized_mac = normalize_mac(mac)
+                    compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
+                    await cursor.execute(
+                        "SELECT s.session_id FROM active_sessions AS s "
+                        "JOIN buyers AS b ON b.id = s.buyer_id "
+                        "JOIN routers AS r ON r.id = s.router_id "
+                        "WHERE regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s "
+                        "AND LOWER(TRIM(r.gw_id)) = LOWER(TRIM(%s)) "
+                        "AND s.status = 'active' LIMIT 1;",
+                        (compact_mac, gw_id),
+                    )
+                else:
+                    return _wifidog_denied_response("logout: no token or mac")
+                row = await cursor.fetchone()
+                if row:
+                    await cursor.execute(
+                        "UPDATE active_sessions SET status = 'terminated' WHERE session_id = %s;",
+                        (row[0],),
+                    )
+                    await cursor.execute(
+                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                        (token,),
+                    ) if token else None
+                    await conn.commit()
+                return _wifidog_denied_response("logout")
+
             # WiFiDog gateway callback after the user completes portal login.
             if stage == "login":
                 if not token or not gw_id:

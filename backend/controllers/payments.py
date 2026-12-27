@@ -329,6 +329,37 @@ class PaymentController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
+                # Terminate any existing active sessions for this buyer/router
+                # to prevent conflicts when a new session is created while
+                # an old one is still active.
+                await cursor.execute(
+                    """
+                    UPDATE active_sessions AS s
+                    SET status = 'terminated'
+                    FROM buyers AS b
+                    WHERE s.buyer_id = b.id
+                      AND s.router_id = %s
+                      AND b.id = %s
+                      AND s.status = 'active';
+                    """,
+                    (session_data["router_id"], session_data["buyer_id"]),
+                )
+
+                # Invalidate auth_token on terminated session's payment
+                await cursor.execute(
+                    """
+                    UPDATE payments AS p
+                    SET auth_token = NULL
+                    FROM active_sessions AS s
+                    WHERE p.id = s.payment_id
+                      AND s.router_id = %s
+                      AND s.buyer_id = %s
+                      AND s.status = 'terminated'
+                      AND p.auth_token IS NOT NULL
+                    """,
+                    (session_data["router_id"], session_data["buyer_id"]),
+                )
+
                 query = """
                     INSERT INTO active_sessions (
                         tenant_id, router_id, buyer_id, payment_id,
@@ -482,6 +513,36 @@ class PaymentController:
                                 "The purchased package has no valid access duration."
                             )
                         duration_seconds = duration_row[0]
+
+                        # Terminate any existing active sessions for this buyer/router
+                        # to prevent conflicts when a new payment session is created
+                        # while an old one is still active.
+                        await cursor.execute(
+                            """
+                            UPDATE active_sessions AS s
+                            SET status = 'terminated'
+                            FROM buyers AS b
+                            WHERE s.buyer_id = b.id
+                              AND s.router_id = %s
+                              AND b.id = %s
+                              AND s.status = 'active';
+                            """,
+                            (p_router_id, p_buyer_id),
+                        )
+
+                        await cursor.execute(
+                            """
+                            UPDATE payments AS p
+                            SET auth_token = NULL
+                            FROM active_sessions AS s
+                            WHERE p.id = s.payment_id
+                              AND s.router_id = %s
+                              AND s.buyer_id = %s
+                              AND s.status = 'terminated'
+                              AND p.auth_token IS NOT NULL
+                            """,
+                            (p_router_id, p_buyer_id),
+                        )
 
                         session_query = """
                             INSERT INTO active_sessions (

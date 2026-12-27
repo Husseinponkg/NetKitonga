@@ -125,6 +125,38 @@ class VoucherController:
                     (voucher_id,),
                 )
 
+                # Terminate any existing active sessions for this buyer/router
+                # to prevent conflicts when a new voucher is redeemed while
+                # an old session is still active.
+                await cursor.execute(
+                    """
+                    UPDATE active_sessions AS s
+                    SET status = 'terminated'
+                    FROM buyers AS b
+                    WHERE s.buyer_id = b.id
+                      AND s.router_id = %s
+                      AND b.tenant_id = %s
+                      AND b.buyer_mac = %s
+                      AND s.status = 'active';
+                    """,
+                    (data.router_id, tenant_id, normalize_mac(data.buyer_mac)),
+                )
+
+                # Invalidate auth_token on any terminated session's payment
+                await cursor.execute(
+                    """
+                    UPDATE payments AS p
+                    SET auth_token = NULL
+                    FROM active_sessions AS s
+                    WHERE p.id = s.payment_id
+                      AND s.router_id = %s
+                      AND s.buyer_id = %s
+                      AND s.status = 'terminated'
+                      AND p.auth_token IS NOT NULL
+                    """,
+                    (data.router_id, buyer_id),
+                )
+
                 await cursor.execute(
                     """
                     INSERT INTO active_sessions (
