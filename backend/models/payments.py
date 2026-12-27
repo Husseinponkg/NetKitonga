@@ -31,7 +31,7 @@ class PaymentHistoryResponse(BaseModel):
     gateway_reference: str
     status: str
     pg_transaction_id: Optional[str] = None
-    auth_token: str
+    auth_token: Optional[str] = None
     created_at: datetime
     
     # Joined attributes fetched out of the buyers database layer

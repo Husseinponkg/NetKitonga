@@ -159,9 +159,8 @@ class PaymentController:
                         p.amount, p.payment_gateway, p.gateway_reference, p.status, p.auth_token, p.created_at,
                         p.pg_transaction_id, b.buyer_mac, b.phone_number
                     FROM payments p
-                    INNER JOIN buyers b ON p.buyer_id = b.id
+                    LEFT JOIN buyers b ON p.buyer_id = b.id
                     WHERE p.tenant_id = %s
-                      AND p.created_at >= NOW() - INTERVAL '30 days'
                     ORDER BY p.created_at DESC;
                 """
                 await cursor.execute(query, (tenant_id,))

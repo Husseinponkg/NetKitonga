@@ -91,7 +91,6 @@ async def handle_active_portal_session(
 @payment_endpoints.get(
     "/payments/history",
     response_model=List[PaymentHistoryResponse],
-    dependencies=[Depends(require_active_subscription)],
 )
 async def handle_get_payment_ledger(
     tenant_id: int = Query(..., description="The active business tenant ID context"),

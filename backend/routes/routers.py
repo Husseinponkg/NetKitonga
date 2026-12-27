@@ -388,19 +388,18 @@ async def wifidog_login(
 
 
 @wifidog_router.get("/portal")
-async def wifidog_portal(gw_id: Optional[str] = Query(None)):
-    """The gateway sends the browser here AFTER a successful login.
-
-    Show a success page. Redirecting to the payment page from here makes
-    a successful login look like a failure.
-    """
-    logger.info("WiFiDog success page: gw_id=%s", gw_id)
+async def wifidog_portal(
+    gw_id: Optional[str] = Query(None),
+    message: Optional[str] = Query(None),
+):
+    logger.info("WiFiDog result page: gw_id=%s message=%s", gw_id, message)
+    if message == "denied":
+        text = "<h2>Haijaunganishwa</h2><p>Access was denied. Please contact support.</p>"
+    else:
+        text = "<h2>Umeunganishwa!</h2><p>You are connected to the internet.</p>"
     return HTMLResponse(
-        '<!doctype html><meta charset="utf-8">'
-        '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<title>Net Kitonga</title>'
-        '<body style="font-family:sans-serif;text-align:center;padding:48px 16px">'
-        '<h2>Umeunganishwa!</h2><p>You are connected to the internet.</p>'
+        '<meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' + text
     )
 
 
