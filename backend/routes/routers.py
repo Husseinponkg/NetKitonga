@@ -123,6 +123,7 @@ async def handle_wifidog_ping(gw_id: str = Query(..., description="Unique Gatewa
 # =====================================================================
 
 @wifidog_router.get("/ping")
+@wifidog_router.get("/ping/")
 async def wifidog_ping(
     gw_id: Optional[str] = Query(None, description="WiFiDog gateway ID"),
     sys_uptime: Optional[str] = Query(None),
@@ -150,6 +151,7 @@ async def wifidog_ping(
 
 
 @wifidog_router.get("/auth")
+@wifidog_router.get("/auth/")
 async def wifidog_auth(
     gw_id: Optional[str] = Query(None),
     mac: Optional[str] = Query(None),
@@ -416,6 +418,7 @@ def _portal_redirect(**values: Optional[str]) -> RedirectResponse:
 
 
 @wifidog_router.get("/login")
+@wifidog_router.get("/login/")
 async def wifidog_login(
     gw_id: Optional[str] = Query(None),
     mac: Optional[str] = Query(None),
@@ -435,6 +438,7 @@ async def wifidog_login(
 
 
 @wifidog_router.get("/portal")
+@wifidog_router.get("/portal/")
 async def wifidog_portal(
     gw_id: Optional[str] = Query(None),
     message: Optional[str] = Query(None),
@@ -451,11 +455,13 @@ async def wifidog_portal(
 
 
 @wifidog_router.get("/msg")
+@wifidog_router.get("/msg/")
 async def wifidog_msg(message: str = Query("Welcome")):
     return PlainTextResponse(f"Message: {message}")
 
 
 @wifidog_router.get("/register")
+@wifidog_router.get("/register/")
 async def wifidog_register():
     return PlainTextResponse("OK")
 
