@@ -967,7 +967,7 @@ function submitWifidogLogin(
     }
 
     const authority = port ? `${host.includes(":") ? `[${host}]` : host}:${port}` : host;
-    const loginUrl = `${gatewayUrl.protocol}//${authority}/wifidog/auth?token=${encodeURIComponent(token)}`;
+    const loginUrl = `${gatewayUrl.protocol}//${authority}/Wifidog/auth?token=${encodeURIComponent(token)}`;
 
     console.info("Starting WiFiDog gateway login:", {
         gateway: `${gatewayUrl.protocol}//${authority}`,

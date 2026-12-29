@@ -3,7 +3,7 @@ import os
 from datetime import datetime, timezone
 from urllib.parse import quote
 from fastapi import APIRouter, status, Query, HTTPException, Depends
-from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse, JSONResponse
 from typing import Dict, Any, Optional
 from models.routers import RouterRegister, RouterUpdate, RouterDelete, RouterResponse
 from controllers.routers import RouterController
@@ -25,10 +25,13 @@ controller = RouterController()
 wifidog_router = APIRouter()
 
 
-def _wifidog_authorized_response(remaining_seconds: int) -> PlainTextResponse:
+def _wifidog_authorized_response(remaining_seconds: int, fmt: Optional[str] = None) -> PlainTextResponse:
     # Return the full remaining session time as Timeout.
     # WiFiDog uses this to know how long the client is authorized.
     # The router re-checks at its own CheckInterval regardless.
+    if fmt == "json":
+        # Ruijie JSON format per API spec: {"auth":1, "timeout":N}
+        return JSONResponse({"auth": 1, "timeout": int(remaining_seconds)})
     return PlainTextResponse(f"Auth: 1\nTimeout: {remaining_seconds}\n")
 
 
@@ -150,6 +153,7 @@ async def wifidog_ping(
 @wifidog_router.get("/auth/")
 async def wifidog_auth(
     gw_id: Optional[str] = Query(None),
+    gw_sn: Optional[str] = Query(None),
     mac: Optional[str] = Query(None),
     ip: Optional[str] = Query(None),
     url: Optional[str] = Query(None),
@@ -158,6 +162,7 @@ async def wifidog_auth(
     logout: Optional[str] = Query(None),
     incoming: Optional[str] = Query(None),
     outgoing: Optional[str] = Query(None),
+    fmt: Optional[str] = Query(None, alias="format", description="json for Ruijie API"),
 ):
     """WiFiDog auth-server callback.
 
@@ -179,12 +184,14 @@ async def wifidog_auth(
         "WiFiDog auth request: stage=%s gw_id=%s mac=%s ip=%s has_token=%s",
         stage, gw_id, mac, ip, bool(token),
     )
-    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing)
+    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing, gw_sn, fmt)
     logger.info("WiFiDog auth answer: %r", response.body)
     return response
 
 
-async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None, incoming=None, outgoing=None) -> PlainTextResponse:
+async def _wifidog_auth_decision(
+    gw_id, mac, ip, stage, token, logout=None, incoming=None, outgoing=None, gw_sn=None, fmt=None
+) -> PlainTextResponse:
     conn = await connection()
     try:
         async with conn.cursor() as cursor:
@@ -225,6 +232,8 @@ async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None, inco
                             (token,),
                         )
                     await conn.commit()
+                if fmt == "json":
+                    return JSONResponse({"auth": 0})
                 return _wifidog_denied_response("logout")
 
             # WiFiDog gateway callback after the user completes portal login.
@@ -307,13 +316,15 @@ async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None, inco
                 )
                 session_row = await cursor.fetchone()
                 if session_row:
-                    return _wifidog_authorized_response(session_row[0])
+                    return _wifidog_authorized_response(session_row[0], fmt=fmt)
+                if fmt == "json":
+                    return JSONResponse({"auth": 0})
                 return _wifidog_denied_response(
                     "token is valid but gw_id, MAC or IP does not match the session"
                 )
 
             # Standard WiFiDog status check by gateway ID and client MAC.
-            # (stage=counters, stage=logout and plain checks end up here.)
+            # (stage=counters/counter, stage=logout, stage=query, plain checks end up here.)
             if not gw_id or not mac:
                 return _wifidog_denied_response("gw_id or mac missing")
 
@@ -396,8 +407,9 @@ async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None, inco
             )
             session_row = await cursor.fetchone()
             if session_row:
-                return _wifidog_authorized_response(session_row[0])
-
+                return _wifidog_authorized_response(session_row[0], fmt=fmt)
+            if fmt == "json":
+                return JSONResponse({"auth": 0})
             return _wifidog_denied_response("no active session for this MAC")
     finally:
         await conn.close()
