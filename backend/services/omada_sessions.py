@@ -2,12 +2,9 @@ import asyncio
 import logging
 from typing import Any, Dict, Optional
 
-import requests
 from config.db import connection
-from config.settings import WIFIDOG_HTTPD_USERNAME, WIFIDOG_HTTPD_PASSWORD
 from services.omada import OmadaControllerError, OmadaService
 from services.radius_coa import disconnect_session_by_router
-from services.wifidog import wifidog_disconnect_client
 
 logger = logging.getLogger(__name__)
 
@@ -122,51 +119,6 @@ async def terminate_session(
             coa_result = {"status": "error", "detail": "CoA request raised an exception"}
             logger.exception(
                 "CoA disconnect failed for session %s on router %s",
-                session_id,
-                router_id,
-            )
-
-    # WiFiDog / MCFi (Ruijie): call the gateway's /wifidog/disconnect endpoint
-    # to immediately deauthenticate the client instead of only marking it
-    # terminated in DB and waiting for the router's next counter poll.
-    if driver_type == "wifidog_http" and buyer_mac:
-        try:
-            conn2 = await connection()
-            try:
-                async with conn2.cursor() as cursor:
-                    await cursor.execute(
-                        """
-                        SELECT r.ip_address, p.auth_token
-                        FROM routers AS r
-                        JOIN active_sessions AS s ON s.router_id = r.id
-                        JOIN payments AS p ON p.id = s.payment_id
-                        WHERE s.session_id = %s;
-                        """,
-                        (session_id,),
-                    )
-                    router_row = await cursor.fetchone()
-                await conn2.commit()
-            finally:
-                await conn2.close()
-            if router_row:
-                router_ip = str(router_row[0]) if router_row[0] else None
-                auth_token = router_row[1]
-                wd_result = await asyncio.to_thread(
-                    wifidog_disconnect_client,
-                    router_ip=router_ip,
-                    gw_id=str(router_id),
-                    buyer_mac=buyer_mac,
-                    token=auth_token,
-                )
-                logger.info(
-                    "WiFiDog disconnect for session %s on router %s: %s",
-                    session_id,
-                    router_id,
-                    wd_result,
-                )
-        except Exception:
-            logger.exception(
-                "WiFiDog disconnect failed for session %s on router %s",
                 session_id,
                 router_id,
             )

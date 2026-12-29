@@ -38,6 +38,7 @@ from backend.routes.radius import radius_endpoints
 from backend.routes.qrcode import QR_API_PREFIX, router as qrcode_router
 from backend.controllers.payments import PaymentController
 from backend.services.omada_sessions import expire_due_sessions
+from backend.services.wifidog_sessions import expire_due_wifidog_sessions
 
 app = FastAPI()
 
@@ -70,9 +71,24 @@ async def session_expiration_loop():
             logger.exception("Could not process expired internet sessions.")
 
 
+async def wifidog_expiration_loop():
+    """Terminate expired WiFiDog sessions so the router returns Auth: 0 on next poll."""
+    while True:
+        await asyncio.sleep(5)
+        try:
+            await expire_due_wifidog_sessions()
+        except Exception:
+            logger.exception("Could not process expired WiFiDog sessions.")
+
+
 @app.on_event("startup")
 async def start_session_expiration_loop():
     asyncio.create_task(session_expiration_loop())
+
+
+@app.on_event("startup")
+async def start_wifidog_expiration_loop():
+    asyncio.create_task(wifidog_expiration_loop())
 
 
 # CORS Configuration - Fixed to allow hotspot clients
