@@ -374,7 +374,7 @@ class PaymentController:
                     session_data["buyer_id"],
                     session_data.get("payment_id"),
                     session_data["session_id"],
-                    session_data["assigned_ip"],
+                    "0.0.0.0",
                     session_data["duration_seconds"],
                 )
                 await cursor.execute(query, params)

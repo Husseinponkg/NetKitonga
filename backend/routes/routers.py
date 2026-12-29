@@ -160,6 +160,8 @@ async def wifidog_auth(
     stage: Optional[str] = Query(None),
     token: Optional[str] = Query(None),
     logout: Optional[str] = Query(None),
+    incoming: Optional[str] = Query(None),
+    outgoing: Optional[str] = Query(None),
 ):
     """WiFiDog auth-server callback.
 
@@ -181,12 +183,12 @@ async def wifidog_auth(
         "WiFiDog auth request: stage=%s gw_id=%s mac=%s ip=%s has_token=%s",
         stage, gw_id, mac, ip, bool(token),
     )
-    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout)
+    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing)
     logger.info("WiFiDog auth answer: %r", response.body)
     return response
 
 
-async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None) -> PlainTextResponse:
+async def _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout=None, incoming=None, outgoing=None) -> PlainTextResponse:
     conn = await connection()
     try:
         async with conn.cursor() as cursor:
