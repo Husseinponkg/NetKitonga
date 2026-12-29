@@ -365,7 +365,7 @@ class PaymentController:
                         tenant_id, router_id, buyer_id, payment_id,
                         session_id, assigned_ip, bytes_uploaded, bytes_downloaded,
                         start_time, expiration_time, status
-                    ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + INTERVAL '1 second' * %s, 'active')
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + make_interval(secs => %s), 'active')
                     RETURNING id;
                 """
                 params = (
@@ -549,7 +549,7 @@ class PaymentController:
                                 tenant_id, router_id, buyer_id, payment_id,
                                 session_id, assigned_ip, bytes_uploaded, bytes_downloaded,
                                 start_time, expiration_time, status
-                            ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + INTERVAL '1 second' * %s, 'active')
+                            ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + make_interval(secs => %s), 'active')
                             RETURNING id;
                         """
                         session_id = f"PAY-{payment_id}-{p_buyer_id}"

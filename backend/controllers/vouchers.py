@@ -163,7 +163,7 @@ class VoucherController:
                         tenant_id, router_id, buyer_id, payment_id,
                         session_id, assigned_ip, bytes_uploaded, bytes_downloaded,
                         start_time, expiration_time, status
-                    ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + INTERVAL '1 second' * %s, 'active')
+                    ) VALUES (%s, %s, %s, %s, %s, %s, 0, 0, NOW(), NOW() + make_interval(secs => %s), 'active')
                     RETURNING id;
                     """,
                     (
@@ -172,7 +172,7 @@ class VoucherController:
                         buyer_id,
                         payment_id,
                         f"VOUCHER-{voucher_id}-{data.buyer_mac}",
-                        data.assigned_ip or "0.0.0.0",
+                        "0.0.0.0",
                         duration_seconds,
                     ),
                 )
