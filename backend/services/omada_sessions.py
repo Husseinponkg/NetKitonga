@@ -78,6 +78,20 @@ async def terminate_session(
 
             await cursor.execute(
                 """
+                SELECT r.ip_address, p.auth_token
+                FROM active_sessions AS s
+                JOIN routers AS r ON r.id = s.router_id
+                JOIN payments AS p ON p.id = s.payment_id
+                WHERE s.session_id = %s;
+                """,
+                (session_id,),
+            )
+            router_token_row = await cursor.fetchone()
+            router_ip = str(router_token_row[0]) if router_token_row and router_token_row[0] else None
+            auth_token = router_token_row[1] if router_token_row else None
+
+            await cursor.execute(
+                """
                 SELECT client_mac, site, ssid_name
                 FROM omada_client_sessions
                 WHERE session_id = %s;
@@ -98,6 +112,26 @@ async def terminate_session(
         raise
     finally:
         await conn.close()
+
+    # WiFiDog (Ruijie/MCFi): best-effort push a disconnect to the gateway
+    # so it drops the client in real time instead of waiting for its next
+    # counter poll. Falls back to pull-based Auth: 0 if unreachable.
+    if driver_type == "wifidog_http" and auth_token and buyer_mac:
+        try:
+            from services.wifidog_sessions import _push_disconnect_to_gateway
+
+            pushed = await _push_disconnect_to_gateway(
+                router_ip, auth_token, buyer_mac
+            )
+            logger.info(
+                "WiFiDog disconnect push for session %s on router %s: %s",
+                session_id, router_id, pushed,
+            )
+        except Exception:
+            logger.exception(
+                "WiFiDog disconnect push failed for session %s on router %s",
+                session_id, router_id,
+            )
 
     # MikroTik RADIUS: push a Disconnect-Request (CoA) so the NAS
     # actually kicks the client instead of only marking it terminated in DB.
