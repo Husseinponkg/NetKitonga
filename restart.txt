@@ -1,0 +1,60 @@
+# Go to project
+cd /NetKitonga
+
+echo "===== 1. CLEAR BACKEND PYTHON CACHE ====="
+find /NetKitonga/backend -type d -name "__pycache__" -prune -exec rm -rf {} +
+find /NetKitonga/backend -type f -name "*.pyc" -delete
+
+echo "===== 2. CHECK BACKEND PYTHON SYNTAX ====="
+cd /NetKitonga/backend
+/var/www/netkitonga/venv/bin/python -m compileall -q .
+
+if [ $? -ne 0 ]; then
+    echo "BACKEND SYNTAX ERROR - deployment stopped"
+    exit 1
+fi
+
+echo "===== 3. CLEAR FRONTEND BUILD CACHE ====="
+cd /NetKitonga/frontend
+rm -rf dist
+rm -rf node_modules/.vite
+
+echo "===== 4. INSTALL FRONTEND DEPENDENCIES ====="
+if [ -f package-lock.json ]; then
+    npm ci
+else
+    npm install
+fi
+
+if [ $? -ne 0 ]; then
+    echo "FRONTEND DEPENDENCY INSTALLATION FAILED"
+    exit 1
+fi
+
+echo "===== 5. BUILD FRONTEND ====="
+npm run build
+
+if [ $? -ne 0 ]; then
+    echo "FRONTEND BUILD FAILED"
+    exit 1
+fi
+
+echo "===== 6. RESTART BACKEND ====="
+sudo systemctl restart netkitonga
+sleep 3
+
+echo "===== 7. CHECK BACKEND STATUS ====="
+sudo systemctl status netkitonga --no-pager
+
+echo "===== 8. CHECK NGINX CONFIGURATION ====="
+sudo nginx -t
+
+if [ $? -ne 0 ]; then
+    echo "NGINX CONFIGURATION ERROR"
+    exit 1
+fi
+
+echo "===== 9. RELOAD NGINX ====="
+sudo systemctl reload nginx
+
+echo "===== DEPLOYMENT COMPLETED ====="

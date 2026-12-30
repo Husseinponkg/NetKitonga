@@ -26,13 +26,14 @@ wifidog_router = APIRouter()
 
 
 def _wifidog_authorized_response(remaining_seconds: int, fmt: Optional[str] = None) -> PlainTextResponse:
-    # Return the full remaining session time as Timeout.
-    # WiFiDog uses this to know how long the client is authorized.
-    # The router re-checks at its own CheckInterval regardless.
+    # Cap the Timeout so the gateway re-checks frequently (Ruijie uses a
+    # 30s CheckInterval). Returning the full remaining duration lets the
+    # gateway keep the client authorized for the whole window and delay
+    # expiry, so cap it to the poll interval.
+    timeout = max(1, min(int(remaining_seconds), 30))
     if fmt == "json":
-        # Ruijie JSON format per API spec: {"auth":1, "timeout":N}
-        return JSONResponse({"auth": 1, "timeout": int(remaining_seconds)})
-    return PlainTextResponse(f"Auth: 1\nTimeout: {remaining_seconds}\n")
+        return JSONResponse({"auth": 1, "timeout": timeout})
+    return PlainTextResponse(f"Auth: 1\nTimeout: {timeout}\n")
 
 
 def _wifidog_denied_response(reason: str) -> PlainTextResponse:
