@@ -967,7 +967,7 @@ function submitWifidogLogin(
     }
 
     const authority = port ? `${host.includes(":") ? `[${host}]` : host}:${port}` : host;
-    const loginUrl = `${gatewayUrl.protocol}//${authority}/Wifidog/auth?token=${encodeURIComponent(token)}`;
+    const loginUrl = `${gatewayUrl.protocol}//${authority}/wifidog/auth?token=${encodeURIComponent(token)}`;
 
     console.info("Starting WiFiDog gateway login:", {
         gateway: `${gatewayUrl.protocol}//${authority}`,
@@ -1632,7 +1632,7 @@ function Portal() {
                                 );
                             } catch (error) {
                                 setUiMessage(
-                                    `Malipo imetegemea, lakini Omada authorization imeshindwa: ${error.message}`
+                                    "Malipo yamepokelewa, lakini kuunganishwa kumeshindwa: ${error.message}"
                                 );
                             }
                             return;
@@ -1677,7 +1677,7 @@ function Portal() {
                         );
 
                         setUiMessage(
-                            "Hauna salio la kutosha. Ongeza salio kuunganishwa."
+                            "Malipo hayakukamilika. Tafadhali jaribu tena."
                         );
 
                         return;
@@ -2181,6 +2181,7 @@ function Portal() {
     const isSuccessMessage =
         msg.includes("pin") ||
         msg.includes("sent") ||
+        msg.includes("tafadhali subiri") ||
         msg.includes("validating") ||
         msg.includes("voucher accepted. connecting") ||
         msg.includes("voucher accepted and") ||
