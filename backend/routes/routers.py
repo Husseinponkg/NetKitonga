@@ -26,14 +26,13 @@ wifidog_router = APIRouter()
 
 
 def _wifidog_authorized_response(remaining_seconds: int, fmt: Optional[str] = None) -> PlainTextResponse:
-    # Cap the Timeout so the gateway re-checks frequently (Ruijie uses a
-    # 30s CheckInterval). Returning the full remaining duration lets the
-    # gateway keep the client authorized for the whole window and delay
-    # expiry, so cap it to the poll interval.
-    timeout = max(1, min(int(remaining_seconds), 30))
+    # Return the full remaining session time as Timeout.
+    # WiFiDog uses this to know how long the client is authorized.
+    # The router re-checks at its own CheckInterval regardless.
     if fmt == "json":
-        return JSONResponse({"auth": 1, "timeout": timeout})
-    return PlainTextResponse(f"Auth: 1\nTimeout: {timeout}\n")
+        # Ruijie JSON format per API spec: {"auth":1, "timeout":N}
+        return JSONResponse({"auth": 1, "timeout": int(remaining_seconds)})
+    return PlainTextResponse(f"Auth: 1\nTimeout: {remaining_seconds}\n")
 
 
 def _wifidog_denied_response(reason: str) -> PlainTextResponse:
@@ -271,23 +270,24 @@ async def _wifidog_auth_decision(
                         "no payment + active_sessions row for this token"
                     )
 
-                exp_time = token_row[1]
-                if exp_time is not None and exp_time.tzinfo is None:
-                    exp_time = exp_time.replace(tzinfo=timezone.utc)
-                is_expired = (
-                    token_row[0] != "active"
-                    or exp_time is None
-                    or exp_time <= datetime.now(timezone.utc)
-                )
-                if is_expired:
-                    await cursor.execute(
-                        "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
-                        (token,),
+                if len(token_row) >= 2:
+                    exp_time = token_row[1]
+                    if exp_time is not None and exp_time.tzinfo is None:
+                        exp_time = exp_time.replace(tzinfo=timezone.utc)
+                    is_expired = (
+                        token_row[0] != "active"
+                        or exp_time is None
+                        or exp_time <= datetime.now(timezone.utc)
                     )
-                    await conn.commit()
-                    return _wifidog_denied_response(
-                        f"session status={token_row[0]} expires={token_row[1]}"
-                    )
+                    if is_expired:
+                        await cursor.execute(
+                            "UPDATE payments SET auth_token = NULL WHERE auth_token = %s;",
+                            (token,),
+                        )
+                        await conn.commit()
+                        return _wifidog_denied_response(
+                            f"session status={token_row[0]} expires={token_row[1]}"
+                        )
 
                 await cursor.execute(
                     """
