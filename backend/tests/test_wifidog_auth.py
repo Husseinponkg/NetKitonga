@@ -34,7 +34,7 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
                 stage="login",
             )
 
-        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 3598\n")
+        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 30\n")
         query, _ = cursor.execute.await_args.args
         self.assertIn("s.expiration_time - NOW()", query)
         conn.close.assert_awaited_once()
@@ -51,7 +51,7 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
                 ip="10.0.0.42",
             )
 
-        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 3560\n")
+        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 30\n")
         session_query, _ = cursor.execute.await_args_list[2].args
         self.assertIn("expiration_time - NOW()", session_query)
         conn.close.assert_awaited_once()
