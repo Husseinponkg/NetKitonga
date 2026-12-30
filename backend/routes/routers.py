@@ -184,7 +184,14 @@ async def wifidog_auth(
         "WiFiDog auth request: stage=%s gw_id=%s mac=%s ip=%s has_token=%s",
         stage, gw_id, mac, ip, bool(token),
     )
-    response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing, gw_sn, fmt)
+    try:
+        response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing, gw_sn, fmt)
+    except Exception:
+        # If the auth decision fails (e.g. database unavailable), deny access
+        # instead of returning 500 so the gateway kicks the client rather than
+        # hanging with an empty response.
+        logger.exception("WiFiDog auth decision failed; returning Auth: 0")
+        response = PlainTextResponse("Auth: 0\n")
     logger.info("WiFiDog auth answer: %r", response.body)
     return response
 
