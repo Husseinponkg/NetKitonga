@@ -101,9 +101,9 @@ app.add_middleware(
         "http://127.0.0.1:5174",
         "https://netkitonga.com",
         "http://netkitonga.com",
-        "http://netkitonga.com:8000",
-        "http://195.211.99.95:8000",
-        "http://127.0.0.1:8000",
+        "http://netkitonga.com:8001",
+        "http://195.211.99.95:8001",
+        "http://127.0.0.1:8001",
     ],
     # Allow any local IP (10.x.x.x, 192.168.x.x, 172.16-31.x.x) on any port
     allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3})(?::\d+)?$",
@@ -184,4 +184,4 @@ async def serve_frontend_catchall(full_path: str):
 
 
 if __name__ == "__main__":
-    uvicorn.run("backend.main:app", host="127.0.0.1", port=8000)
+    uvicorn.run("backend.main:app", host="127.0.0.1", port=8001)
