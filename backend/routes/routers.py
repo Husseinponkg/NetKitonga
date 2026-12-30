@@ -443,11 +443,28 @@ async def wifidog_login(
     url: Optional[str] = Query(None),
     gw_address: Optional[str] = Query(None),
     gw_port: Optional[str] = Query(None),
+    # WiFiDog gateway verification may target /login instead of /auth;
+    # when stage=login and a token are present, answer the auth decision.
+    stage: Optional[str] = Query(None),
+    token: Optional[str] = Query(None),
+    incoming: Optional[str] = Query(None),
+    outgoing: Optional[str] = Query(None),
 ):
     logger.info(
-        "WiFiDog login: gw_id=%s gw_address=%s gw_port=%s mac=%s ip=%s",
-        gw_id, gw_address, gw_port, mac, ip,
+        "WiFiDog login: gw_id=%s gw_address=%s gw_port=%s mac=%s ip=%s stage=%s has_token=%s",
+        gw_id, gw_address, gw_port, mac, ip, stage, bool(token),
     )
+    # If the gateway uses /login as its verification endpoint, answer the
+    # same way it expects (Auth: 1/0) instead of the portal 302 redirect.
+    if stage == "login" and token:
+        try:
+            return await _wifidog_auth_decision(
+                gw_id, mac, ip, "login", token,
+                incoming=incoming, outgoing=outgoing,
+            )
+        except Exception:
+            logger.exception("WiFiDog /login verification failed; returning Auth: 0")
+            return PlainTextResponse("Auth: 0\n")
     return _portal_redirect(
         gw_id=gw_id, gw_address=gw_address, gw_port=gw_port,
         mac=mac, ip=ip, url=url,
