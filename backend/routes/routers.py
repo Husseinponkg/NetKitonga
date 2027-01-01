@@ -161,7 +161,9 @@ async def wifidog_ping(
         except Exception:
             pass
 
-    return PlainTextResponse("Pong")
+    response = PlainTextResponse("Pong")
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    return response
 
 
 @wifidog_router.get("/auth")
@@ -221,6 +223,9 @@ async def wifidog_auth(
         # hanging with an empty response.
         logger.exception("WiFiDog auth decision failed; returning Auth: 0")
         response = PlainTextResponse("Auth: 0\n")
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
     logger.info("WiFiDog auth answer: %r", response.body)
     return response
 

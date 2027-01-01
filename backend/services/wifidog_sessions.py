@@ -1,9 +1,5 @@
-import asyncio
 import logging
 from typing import Any, Dict, Optional
-from urllib.parse import quote
-
-import requests
 
 from config.db import connection
 
@@ -19,34 +15,10 @@ async def _push_disconnect_to_gateway(
     buyer_mac: Optional[str],
 ) -> Optional[bool]:
     """
-    Best-effort push of a disconnect to the WiFiDog gateway's own
-    /wifidog/disconnect endpoint so the router drops the client immediately
-    instead of waiting for its next counter poll.
-
-    Returns True if the push succeeded, False if it failed/unreachable,
-    None if we don't have the data to attempt it.
+    Direct gateway push is not part of the Ruijie WiFiDog API.
+    Return None and let the next counter poll revoke the client.
     """
-    if not gateway_ip or not token or not buyer_mac:
-        return None
-    url = (
-        f"http://{gateway_ip}:{WIFIDOG_GATEWAY_PORT}"
-        f"/wifidog/disconnect?token={quote(token)}"
-        f"&mac={quote(buyer_mac)}"
-    )
-    try:
-        resp = requests.get(url, timeout=3)
-        logger.info(
-            "WiFiDog disconnect push to %s: HTTP %s %s",
-            gateway_ip, resp.status_code, resp.text[:120],
-        )
-        return resp.status_code == 200
-    except Exception:
-        logger.warning(
-            "WiFiDog disconnect push to %s failed (gateway may be behind NAT)",
-            gateway_ip,
-            exc_info=True,
-        )
-        return False
+    return None
 
 
 async def terminate_wifidog_session(
@@ -133,7 +105,8 @@ async def terminate_wifidog_session(
     finally:
         await conn.close()
 
-    # Best-effort real-time kick (if the gateway is reachable from the backend)
+    # Ruijie revokes authorization through the counter-poll response.
+    # There is no supported direct-disconnect endpoint in the provided API.
     pushed = await _push_disconnect_to_gateway(gateway_ip, token, buyer_mac)
     return {"terminated": True, "gateway_disconnect_pushed": pushed}
 
