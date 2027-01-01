@@ -34,7 +34,7 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
                 stage="login",
             )
 
-        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 30\n")
+        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 3598\n")
         query, _ = cursor.execute.await_args.args
         self.assertIn("s.expiration_time - NOW()", query)
         conn.close.assert_awaited_once()
@@ -51,7 +51,7 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
                 ip="10.0.0.42",
             )
 
-        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 30\n")
+        self.assertEqual(response.body.decode(), "Auth: 1\nTimeout: 3560\n")
         session_query, _ = cursor.execute.await_args_list[2].args
         self.assertIn("expiration_time - NOW()", session_query)
         conn.close.assert_awaited_once()
@@ -69,6 +69,37 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.body.decode(), '{"auth":0}')
+
+    async def test_counter_returns_auth_only(self):
+        cursor = AsyncMock()
+        cursor.fetchone.side_effect = [(12, 7), (42,), (3560,)]
+        conn = make_connection(cursor)
+
+        with patch("routes.routers.connection", new=AsyncMock(return_value=conn)):
+            response = await wifidog_auth(
+                gw_id="ruijie-lobby",
+                mac="AA:BB:CC:DD:EE:FF",
+                ip="10.0.0.42",
+                stage="counters",
+                fmt="json",
+            )
+
+        self.assertEqual(response.body.decode(), '{"auth":1}')
+
+    async def test_expired_counter_returns_auth_zero(self):
+        cursor = AsyncMock()
+        cursor.fetchone.side_effect = [(12, 7), (42,), None, None]
+        conn = make_connection(cursor)
+
+        with patch("routes.routers.connection", new=AsyncMock(return_value=conn)):
+            response = await wifidog_auth(
+                gw_id="ruijie-lobby",
+                mac="AA:BB:CC:DD:EE:FF",
+                ip="10.0.0.42",
+                stage="counters",
+            )
+
+        self.assertEqual(response.body.decode(), "Auth: 0\n")
 
 
 if __name__ == "__main__":

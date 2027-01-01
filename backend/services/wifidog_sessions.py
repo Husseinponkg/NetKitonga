@@ -138,7 +138,7 @@ async def terminate_wifidog_session(
     return {"terminated": True, "gateway_disconnect_pushed": pushed}
 
 
-async def expire_due_wifidog_sessions(batch_size: int = 10) -> int:
+async def expire_due_wifidog_sessions(batch_size: int = 100) -> int:
     """
     Find and terminate expired WiFiDog sessions.
 

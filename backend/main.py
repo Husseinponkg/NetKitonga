@@ -74,9 +74,9 @@ async def session_expiration_loop():
 async def wifidog_expiration_loop():
     """Terminate expired WiFiDog sessions so the router returns Auth: 0 on next poll."""
     while True:
-        await asyncio.sleep(5)
+        await asyncio.sleep(1)
         try:
-            await expire_due_wifidog_sessions()
+            await expire_due_wifidog_sessions(batch_size=100)
         except Exception:
             logger.exception("Could not process expired WiFiDog sessions.")
 

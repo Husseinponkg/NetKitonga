@@ -25,16 +25,27 @@ controller = RouterController()
 wifidog_router = APIRouter()
 
 
-def _wifidog_authorized_response(remaining_seconds: int, fmt: Optional[str] = None) -> PlainTextResponse:
-    # Cap the Timeout to the gateway poll interval (Ruijie uses a 30s
-    # CheckInterval). Returning the full remaining duration lets the
-    # gateway keep the client authorized for the whole window and delay
-    # expiry, so cap it to the poll interval.
-    timeout = max(1, min(int(remaining_seconds), 30))
+def _normalize_gateway_id(gw_id: Optional[str]) -> Optional[str]:
+    if not gw_id:
+        return None
+    compact = "".join(ch for ch in str(gw_id).strip().upper() if ch.isalnum())
+    return compact or None
+
+
+def _wifidog_authorized_response(
+    remaining_seconds: int,
+    fmt: Optional[str] = None,
+    include_timeout: bool = True,
+) -> Any:
+    timeout = max(1, int(remaining_seconds))
     if fmt == "json":
-        # Ruijie JSON format per API spec: {"auth":1, "timeout":N}
-        return JSONResponse({"auth": 1, "timeout": timeout})
-    return PlainTextResponse(f"Auth: 1\nTimeout: {timeout}\n")
+        payload: Dict[str, Any] = {"auth": 1}
+        if include_timeout:
+            payload["timeout"] = timeout
+        return JSONResponse(payload)
+    if include_timeout:
+        return PlainTextResponse(f"Auth: 1\nTimeout: {timeout}\n")
+    return PlainTextResponse("Auth: 1\n")
 
 
 def _wifidog_denied_response(reason: str, fmt: Optional[str] = None) -> Any:
@@ -203,6 +214,8 @@ async def wifidog_auth(
 async def _wifidog_auth_decision(
     gw_id, mac, ip, stage, token, logout=None, incoming=None, outgoing=None, gw_sn=None, fmt=None
 ) -> PlainTextResponse:
+    stage = str(stage).strip().lower() if stage else None
+    fmt = str(fmt).strip().lower() if fmt else None
     conn = await connection()
     try:
         async with conn.cursor() as cursor:
@@ -220,14 +233,15 @@ async def _wifidog_auth_decision(
                 elif mac and gw_id:
                     normalized_mac = normalize_mac(mac)
                     compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
+                    compact_gw_id = _normalize_gateway_id(gw_id)
                     await cursor.execute(
                         "SELECT s.session_id FROM active_sessions AS s "
                         "JOIN buyers AS b ON b.id = s.buyer_id "
                         "JOIN routers AS r ON r.id = s.router_id "
                         "WHERE regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s "
-                        "AND LOWER(TRIM(r.gw_id)) = LOWER(TRIM(%s)) "
+                        "AND regexp_replace(upper(COALESCE(r.gw_id, '')), '[^0-9A-F]', '', 'g') = %s "
                         "AND s.status = 'active' LIMIT 1;",
-                        (compact_mac, gw_id),
+                        (compact_mac, compact_gw_id),
                     )
                 else:
                     return _wifidog_denied_response("logout: no token or mac", fmt=fmt)
@@ -254,6 +268,7 @@ async def _wifidog_auth_decision(
 
                 normalized_mac = normalize_mac(mac) if mac else None
                 compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
+                compact_gw_id = _normalize_gateway_id(gw_id)
 
                 # If the token exists but no active session matches (expired or
                 # terminated), invalidate it so the portal stops retrying a dead
@@ -306,7 +321,7 @@ async def _wifidog_auth_decision(
                     JOIN routers AS r ON r.id = s.router_id
                     JOIN buyers AS b ON b.id = s.buyer_id
                     WHERE p.auth_token = %s
-                      AND LOWER(TRIM(r.gw_id)) = LOWER(TRIM(%s))
+                      AND regexp_replace(upper(COALESCE(r.gw_id, '')), '[^0-9A-F]', '', 'g') = %s
                       AND s.status = 'active'
                       AND s.expiration_time > NOW()
                       AND (%s::text IS NULL OR regexp_replace(upper(b.buyer_mac), '[^0-9A-F]', '', 'g') = %s)
@@ -321,7 +336,7 @@ async def _wifidog_auth_decision(
                     """,
                     (
                         token,
-                        gw_id,
+                        compact_gw_id,
                         compact_mac,
                         compact_mac,
                         ip,
@@ -330,7 +345,11 @@ async def _wifidog_auth_decision(
                 )
                 session_row = await cursor.fetchone()
                 if session_row:
-                    return _wifidog_authorized_response(session_row[0], fmt=fmt)
+                    return _wifidog_authorized_response(
+                        session_row[0],
+                        fmt=fmt,
+                        include_timeout=stage not in ("counter", "counters"),
+                    )
                 if fmt == "json":
                     return JSONResponse({"auth": 0})
                 return _wifidog_denied_response(
@@ -343,16 +362,17 @@ async def _wifidog_auth_decision(
             if not gw_id or not mac:
                 return _wifidog_denied_response("gw_id or mac missing", fmt=fmt)
 
+            compact_gw_id = _normalize_gateway_id(gw_id)
             await cursor.execute(
                 """
                 SELECT id, tenant_id
                 FROM routers
                 WHERE gw_id IS NOT NULL
-                  AND LOWER(TRIM(gw_id)) = LOWER(TRIM(%s))
+                  AND regexp_replace(upper(COALESCE(gw_id, '')), '[^0-9A-F]', '', 'g') = %s
                 ORDER BY id
                 LIMIT 1;
                 """,
-                (str(gw_id).strip(),),
+                (compact_gw_id,),
             )
             router_row = await cursor.fetchone()
             if not router_row:
@@ -380,6 +400,68 @@ async def _wifidog_auth_decision(
 
             buyer_id = buyer_row[0]
 
+            if token and stage in ("counter", "counters"):
+                await cursor.execute(
+                    """
+                    SELECT GREATEST(
+                        CEIL(EXTRACT(EPOCH FROM (s.expiration_time - NOW())))::integer,
+                        1
+                    )
+                    FROM active_sessions AS s
+                    JOIN payments AS p ON p.id = s.payment_id
+                    JOIN buyers AS b ON b.id = s.buyer_id
+                    JOIN routers AS r ON r.id = s.router_id
+                    WHERE p.auth_token = %s
+                      AND r.id = %s
+                      AND b.id = %s
+                      AND s.status = 'active'
+                      AND s.expiration_time > NOW()
+                      AND (%s::text IS NULL OR s.assigned_ip = %s OR s.assigned_ip = '0.0.0.0')
+                    LIMIT 1;
+                    """,
+                    (token, router_id, buyer_id, ip, ip),
+                )
+                token_session_row = await cursor.fetchone()
+                if token_session_row:
+                    return _wifidog_authorized_response(
+                        token_session_row[0],
+                        fmt=fmt,
+                        include_timeout=False,
+                    )
+                if fmt == "json":
+                    return JSONResponse({"auth": 0})
+                return _wifidog_denied_response("counter token is expired or invalid", fmt=fmt)
+
+            if stage == "query":
+                await cursor.execute(
+                    """
+                    SELECT GREATEST(
+                        CEIL(EXTRACT(EPOCH FROM (s.expiration_time - NOW())))::integer,
+                        1
+                    ), p.auth_token
+                    FROM active_sessions AS s
+                    JOIN payments AS p ON p.id = s.payment_id
+                    WHERE s.router_id = %s
+                      AND s.buyer_id = %s
+                      AND s.status = 'active'
+                      AND s.expiration_time > NOW()
+                    ORDER BY s.expiration_time DESC
+                    LIMIT 1;
+                    """,
+                    (router_id, buyer_id),
+                )
+                query_row = await cursor.fetchone()
+                if query_row:
+                    payload: Dict[str, Any] = {
+                        "auth": 1,
+                        "timeout": query_row[0],
+                        "token": query_row[1],
+                    }
+                    return JSONResponse(payload)
+                if fmt == "json" or stage == "query":
+                    return JSONResponse({"auth": 0})
+                return _wifidog_denied_response("no active session for MAB query", fmt=fmt)
+
             if ip:
                 await cursor.execute(
                     """
@@ -400,7 +482,11 @@ async def _wifidog_auth_decision(
                 )
                 session_row = await cursor.fetchone()
                 if session_row:
-                    return _wifidog_authorized_response(session_row[0], fmt=fmt)
+                    return _wifidog_authorized_response(
+                        session_row[0],
+                        fmt=fmt,
+                        include_timeout=stage not in ("counter", "counters"),
+                    )
 
             # Some captive gateways report an IP that differs from the
             # assigned IP, so retain the active-session MAC fallback.
@@ -422,7 +508,11 @@ async def _wifidog_auth_decision(
             )
             session_row = await cursor.fetchone()
             if session_row:
-                return _wifidog_authorized_response(session_row[0], fmt=fmt)
+                return _wifidog_authorized_response(
+                    session_row[0],
+                    fmt=fmt,
+                    include_timeout=stage not in ("counter", "counters"),
+                )
             if fmt == "json":
                 return JSONResponse({"auth": 0})
             return _wifidog_denied_response("no active session for this MAC", fmt=fmt)
