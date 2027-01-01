@@ -101,6 +101,25 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(response.body.decode(), "Auth: 0\n")
 
+    async def test_ruijie_sn_uses_json_counter_response(self):
+        cursor = AsyncMock()
+        cursor.fetchone.side_effect = [(12, 7), (42,), (3560,)]
+        conn = make_connection(cursor)
+
+        with patch("routes.routers.connection", new=AsyncMock(return_value=conn)):
+            response = await wifidog_auth(
+                gw_id="d8332abe83b4",
+                gw_sn="G1VQ5C8038434",
+                mac="DE:14:66:4C:D5:81",
+                ip="192.168.88.251",
+                stage="counters",
+                token="Fw3HIwzLiDLGXufPq6nD2N57h6R9BaLv1eWEbYDAzZc",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.headers["content-type"], "application/json")
+        self.assertEqual(response.body.decode(), '{"auth":1}')
+
 
 if __name__ == "__main__":
     unittest.main()

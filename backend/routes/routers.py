@@ -200,7 +200,21 @@ async def wifidog_auth(
         stage, gw_id, mac, ip, bool(token),
     )
     try:
-        response = await _wifidog_auth_decision(gw_id, mac, ip, stage, token, logout, incoming, outgoing, gw_sn, fmt)
+        # Ruijie sends gw_sn and supports the documented JSON response.
+        # Use JSON for Ruijie callbacks even when it does not add ?format=json.
+        effective_fmt = (
+            str(fmt).strip().lower()
+            if isinstance(fmt, str)
+            else (
+                "json"
+                if isinstance(gw_sn, str) and gw_sn.strip()
+                else None
+            )
+        )
+        response = await _wifidog_auth_decision(
+            gw_id, mac, ip, stage, token, logout,
+            incoming, outgoing, gw_sn, effective_fmt,
+        )
     except Exception:
         # If the auth decision fails (e.g. database unavailable), deny access
         # instead of returning 500 so the gateway kicks the client rather than
