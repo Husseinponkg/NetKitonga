@@ -50,20 +50,6 @@ async def terminate_session(
 
             router_id = terminated_session[1]
 
-            # Invalidate the auth token so the captive portal
-            # stops trying to re-authenticate with a dead session.
-            await cursor.execute(
-                """
-                UPDATE payments AS p
-                SET auth_token = NULL
-                FROM active_sessions AS s
-                WHERE p.id = s.payment_id
-                  AND s.session_id = %s
-                  AND p.auth_token IS NOT NULL
-                """,
-                (session_id,),
-            )
-
             await cursor.execute(
                 """
                 SELECT b.buyer_mac
@@ -89,6 +75,20 @@ async def terminate_session(
             router_token_row = await cursor.fetchone()
             router_ip = str(router_token_row[0]) if router_token_row and router_token_row[0] else None
             auth_token = router_token_row[1] if router_token_row else None
+
+            # Invalidate the auth token so the captive portal
+            # stops trying to re-authenticate with a dead session.
+            await cursor.execute(
+                """
+                UPDATE payments AS p
+                SET auth_token = NULL
+                FROM active_sessions AS s
+                WHERE p.id = s.payment_id
+                  AND s.session_id = %s
+                  AND p.auth_token IS NOT NULL
+                """,
+                (session_id,),
+            )
 
             await cursor.execute(
                 """

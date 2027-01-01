@@ -56,6 +56,20 @@ class WiFiDogAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("expiration_time - NOW()", session_query)
         conn.close.assert_awaited_once()
 
+    async def test_json_format_returns_json_denial(self):
+        cursor = AsyncMock()
+        conn = make_connection(cursor)
+
+        with patch("routes.routers.connection", new=AsyncMock(return_value=conn)):
+            response = await wifidog_auth(
+                gw_id=None,
+                mac=None,
+                fmt="json",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.body.decode(), '{"auth":0}')
+
 
 if __name__ == "__main__":
     unittest.main()

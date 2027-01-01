@@ -94,20 +94,8 @@ async def terminate_wifidog_session(
             if not terminated:
                 return {"terminated": False}
 
-            # Invalidate auth_token so the portal stops retrying a dead token
-            await cursor.execute(
-                """
-                UPDATE payments AS p
-                SET auth_token = NULL
-                FROM active_sessions AS s
-                WHERE p.id = s.payment_id
-                  AND s.session_id = %s
-                  AND p.auth_token IS NOT NULL
-                """,
-                (session_id,),
-            )
-
-            # Fetch gateway IP + token + MAC for the best-effort push
+            # Capture the gateway disconnect context before invalidating the
+            # payment token. The token is required by the gateway push.
             await cursor.execute(
                 """
                 SELECT r.ip_address, p.auth_token, b.buyer_mac
@@ -123,6 +111,19 @@ async def terminate_wifidog_session(
             gateway_ip = str(row[0]) if row and row[0] else None
             token = row[1] if row else None
             buyer_mac = row[2] if row else None
+
+            # Invalidate auth_token so the portal stops retrying a dead token
+            await cursor.execute(
+                """
+                UPDATE payments AS p
+                SET auth_token = NULL
+                FROM active_sessions AS s
+                WHERE p.id = s.payment_id
+                  AND s.session_id = %s
+                  AND p.auth_token IS NOT NULL
+                """,
+                (session_id,),
+            )
 
             await conn.commit()
             logger.info("WiFiDog session %s marked terminated", session_id)

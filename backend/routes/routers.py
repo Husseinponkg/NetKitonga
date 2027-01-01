@@ -37,8 +37,10 @@ def _wifidog_authorized_response(remaining_seconds: int, fmt: Optional[str] = No
     return PlainTextResponse(f"Auth: 1\nTimeout: {timeout}\n")
 
 
-def _wifidog_denied_response(reason: str) -> PlainTextResponse:
+def _wifidog_denied_response(reason: str, fmt: Optional[str] = None) -> Any:
     logger.warning("WiFiDog denied: %s", reason)
+    if fmt == "json":
+        return JSONResponse({"auth": 0})
     return PlainTextResponse("Auth: 0\n")
 
 
@@ -228,7 +230,7 @@ async def _wifidog_auth_decision(
                         (compact_mac, gw_id),
                     )
                 else:
-                    return _wifidog_denied_response("logout: no token or mac")
+                    return _wifidog_denied_response("logout: no token or mac", fmt=fmt)
                 row = await cursor.fetchone()
                 if row:
                     await cursor.execute(
@@ -243,12 +245,12 @@ async def _wifidog_auth_decision(
                     await conn.commit()
                 if fmt == "json":
                     return JSONResponse({"auth": 0})
-                return _wifidog_denied_response("logout")
+                return _wifidog_denied_response("logout", fmt=fmt)
 
             # WiFiDog gateway callback after the user completes portal login.
             if stage == "login":
                 if not token or not gw_id:
-                    return _wifidog_denied_response("token or gw_id missing")
+                    return _wifidog_denied_response("token or gw_id missing", fmt=fmt)
 
                 normalized_mac = normalize_mac(mac) if mac else None
                 compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
@@ -269,7 +271,8 @@ async def _wifidog_auth_decision(
                 token_row = await cursor.fetchone()
                 if not token_row:
                     return _wifidog_denied_response(
-                        "no payment + active_sessions row for this token"
+                        "no payment + active_sessions row for this token",
+                        fmt=fmt,
                     )
 
                 if len(token_row) >= 2:
@@ -288,7 +291,8 @@ async def _wifidog_auth_decision(
                         )
                         await conn.commit()
                         return _wifidog_denied_response(
-                            f"session status={token_row[0]} expires={token_row[1]}"
+                            f"session status={token_row[0]} expires={token_row[1]}",
+                            fmt=fmt,
                         )
 
                 await cursor.execute(
@@ -330,13 +334,14 @@ async def _wifidog_auth_decision(
                 if fmt == "json":
                     return JSONResponse({"auth": 0})
                 return _wifidog_denied_response(
-                    "token is valid but gw_id, MAC or IP does not match the session"
+                    "token is valid but gw_id, MAC or IP does not match the session",
+                    fmt=fmt,
                 )
 
             # Standard WiFiDog status check by gateway ID and client MAC.
             # (stage=counters/counter, stage=logout, stage=query, plain checks end up here.)
             if not gw_id or not mac:
-                return _wifidog_denied_response("gw_id or mac missing")
+                return _wifidog_denied_response("gw_id or mac missing", fmt=fmt)
 
             await cursor.execute(
                 """
@@ -351,13 +356,13 @@ async def _wifidog_auth_decision(
             )
             router_row = await cursor.fetchone()
             if not router_row:
-                return _wifidog_denied_response("gw_id is not registered")
+                return _wifidog_denied_response("gw_id is not registered", fmt=fmt)
 
             router_id, router_tenant_id = router_row
             normalized_mac = normalize_mac(mac)
             compact_mac = normalized_mac.replace(":", "") if normalized_mac else None
             if not normalized_mac:
-                return _wifidog_denied_response("invalid MAC")
+                return _wifidog_denied_response("invalid MAC", fmt=fmt)
 
             # Scope MAC lookup to this router's tenant.
             await cursor.execute(
@@ -371,7 +376,7 @@ async def _wifidog_auth_decision(
             )
             buyer_row = await cursor.fetchone()
             if not buyer_row:
-                return _wifidog_denied_response("no buyer with this MAC")
+                return _wifidog_denied_response("no buyer with this MAC", fmt=fmt)
 
             buyer_id = buyer_row[0]
 
@@ -395,7 +400,7 @@ async def _wifidog_auth_decision(
                 )
                 session_row = await cursor.fetchone()
                 if session_row:
-                    return _wifidog_authorized_response(session_row[0])
+                    return _wifidog_authorized_response(session_row[0], fmt=fmt)
 
             # Some captive gateways report an IP that differs from the
             # assigned IP, so retain the active-session MAC fallback.
@@ -420,7 +425,7 @@ async def _wifidog_auth_decision(
                 return _wifidog_authorized_response(session_row[0], fmt=fmt)
             if fmt == "json":
                 return JSONResponse({"auth": 0})
-            return _wifidog_denied_response("no active session for this MAC")
+            return _wifidog_denied_response("no active session for this MAC", fmt=fmt)
     finally:
         await conn.close()
 
