@@ -37,7 +37,9 @@ class VoucherService:
                     """
                     SELECT id, package_name
                     FROM packages
-                    WHERE id = %s AND tenant_id = %s AND status = 'active'
+                    WHERE id = %s
+                      AND tenant_id = %s
+                      AND COALESCE(status, 'active') != 'deleted'
                     """,
                     (data.package_id, tenant_id),
                 )

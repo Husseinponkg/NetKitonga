@@ -43,7 +43,9 @@ class PackageService:
                     SELECT id, tenant_id, package_name, description, price, 
                            duration_seconds, data_quota_bytes, mikrotik_rate_limit,
                            wifidog_max_down_bandwidth, wifidog_max_up_bandwidth, status, created_at
-                    FROM packages WHERE tenant_id = %s ORDER BY price ASC;
+                    FROM packages
+                    WHERE tenant_id = %s AND COALESCE(status, 'active') != 'deleted'
+                    ORDER BY price ASC;
                 """
                 await cursor.execute(query, (tenant_id,))
                 rows = await cursor.fetchall()
@@ -97,17 +99,27 @@ class PackageService:
             await conn.close()
 
     async def delete_package(self, tenant_id: int, data: PackageDelete) -> bool:
-        """Purges a package out of PostgreSQL, locked down securely by the tenant context ID."""
+        """Archives a package instead of deleting its payment and voucher history."""
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
-                query = "DELETE FROM packages WHERE id = %s AND tenant_id = %s RETURNING id;"
+                query = """
+                    UPDATE packages
+                    SET status = 'deleted'
+                    WHERE id = %s
+                      AND tenant_id = %s
+                      AND COALESCE(status, 'active') != 'deleted'
+                    RETURNING id;
+                """
                 await cursor.execute(query, (data.package_id, tenant_id))
                 deleted_row = await cursor.fetchone()
                 if not deleted_row:
                     return False
                 await conn.commit()
                 return True
+        except Exception as e:
+            await conn.rollback()
+            raise RuntimeError(f"Database package archive failed: {str(e)}")
         finally:
             await conn.close()
 
@@ -125,7 +137,10 @@ class PackageService:
                     SELECT id, tenant_id, package_name, description, price, 
                            duration_seconds, data_quota_bytes, mikrotik_rate_limit,
                            wifidog_max_down_bandwidth, wifidog_max_up_bandwidth, status, created_at
-                    FROM packages WHERE tenant_id = %s AND status = 'active' ORDER BY price ASC;
+                    FROM packages
+                    WHERE tenant_id = %s
+                      AND COALESCE(status, 'active') != 'deleted'
+                    ORDER BY price ASC;
                 """
                 await cursor.execute(query, (tenant_id,))
                 rows = await cursor.fetchall()

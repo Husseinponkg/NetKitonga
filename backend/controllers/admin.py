@@ -614,6 +614,7 @@ class AdminController:
                            p.status, p.created_at
                     FROM packages p
                     LEFT JOIN tenants t ON t.id = p.tenant_id
+                    WHERE COALESCE(p.status, 'active') != 'deleted'
                     ORDER BY p.created_at DESC;
                 """)
                 rows = await cursor.fetchall()
@@ -784,7 +785,16 @@ class AdminController:
         conn = await connection()
         try:
             async with conn.cursor() as cursor:
-                await cursor.execute("DELETE FROM packages WHERE id = %s RETURNING id;", (package_id,))
+                await cursor.execute(
+                    """
+                    UPDATE packages
+                    SET status = 'deleted'
+                    WHERE id = %s
+                      AND COALESCE(status, 'active') != 'deleted'
+                    RETURNING id;
+                    """,
+                    (package_id,),
+                )
                 deleted = await cursor.fetchone()
                 if not deleted:
                     raise HTTPException(status_code=404, detail="Package not found.")

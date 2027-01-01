@@ -40,6 +40,10 @@ ALTER TABLE packages
 ALTER TABLE packages
     ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active';
 
+UPDATE packages
+SET status = 'active'
+WHERE status IS NULL;
+
 -- Branches: ensure router credentials exist
 ALTER TABLE branches
     ADD COLUMN IF NOT EXISTS router_username VARCHAR(100) NULL UNIQUE;
@@ -69,6 +73,39 @@ END $$;
 -- Ensure payment_gateway is varchar
 ALTER TABLE payments
     ALTER COLUMN payment_gateway TYPE VARCHAR(50);
+
+-- Preserve payment and voucher history when a package is deleted.
+-- Package removal should be a soft delete (status='deleted'), not a physical DELETE.
+DO $$
+BEGIN
+    IF to_regclass('public.payments') IS NOT NULL AND EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'payments_package_id_fkey'
+          AND conrelid = 'payments'::regclass
+    ) THEN
+        ALTER TABLE payments DROP CONSTRAINT payments_package_id_fkey;
+    END IF;
+
+    IF to_regclass('public.payments') IS NOT NULL THEN
+        ALTER TABLE payments
+            ADD CONSTRAINT payments_package_id_fkey
+            FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE RESTRICT;
+    END IF;
+
+    IF to_regclass('public.vouchers') IS NOT NULL AND EXISTS (
+        SELECT 1 FROM pg_constraint
+        WHERE conname = 'vouchers_package_id_fkey'
+          AND conrelid = 'vouchers'::regclass
+    ) THEN
+        ALTER TABLE vouchers DROP CONSTRAINT vouchers_package_id_fkey;
+    END IF;
+
+    IF to_regclass('public.vouchers') IS NOT NULL THEN
+        ALTER TABLE vouchers
+            ADD CONSTRAINT vouchers_package_id_fkey
+            FOREIGN KEY (package_id) REFERENCES packages(id) ON DELETE RESTRICT;
+    END IF;
+END $$;
 
 -- Subscription payment ledger for completed recurring revenue
 CREATE TABLE IF NOT EXISTS subscription_payments (

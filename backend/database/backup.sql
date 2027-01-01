@@ -1077,7 +1077,7 @@ ALTER TABLE ONLY public.payments
 --
 
 ALTER TABLE ONLY public.payments
-    ADD CONSTRAINT payments_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.packages(id) ON DELETE CASCADE;
+    ADD CONSTRAINT payments_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.packages(id) ON DELETE RESTRICT;
 
 
 --
@@ -1133,7 +1133,7 @@ ALTER TABLE ONLY public.tenant_wallets
 --
 
 ALTER TABLE ONLY public.vouchers
-    ADD CONSTRAINT vouchers_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.packages(id) ON DELETE CASCADE;
+    ADD CONSTRAINT vouchers_package_id_fkey FOREIGN KEY (package_id) REFERENCES public.packages(id) ON DELETE RESTRICT;
 
 
 --

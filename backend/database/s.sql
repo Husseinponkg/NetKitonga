@@ -102,7 +102,7 @@
     CREATE TABLE IF NOT EXISTS vouchers (
         id SERIAL PRIMARY KEY,
         tenant_id INT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-        package_id INT NOT NULL REFERENCES packages(id) ON DELETE CASCADE,
+        package_id INT NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
         code VARCHAR(32) NOT NULL UNIQUE,
         status VARCHAR(20) NOT NULL DEFAULT 'unused',
         expires_at TIMESTAMP NULL,
@@ -126,7 +126,7 @@
         tenant_id INT NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
         branch_id INT NOT NULL REFERENCES branches(id) ON DELETE CASCADE,
         router_id INT NOT NULL REFERENCES routers(id) ON DELETE CASCADE,
-        package_id INT NOT NULL REFERENCES packages(id) ON DELETE CASCADE,
+        package_id INT NOT NULL REFERENCES packages(id) ON DELETE RESTRICT,
         buyer_id INT NOT NULL REFERENCES buyers(id) ON DELETE CASCADE,
         
         amount DECIMAL(10, 2) NOT NULL,

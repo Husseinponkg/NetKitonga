@@ -4,3 +4,7 @@ ALTER TABLE packages
 
 ALTER TABLE packages
     ADD COLUMN IF NOT EXISTS status VARCHAR(20) DEFAULT 'active';
+
+UPDATE packages
+SET status = 'active'
+WHERE status IS NULL;

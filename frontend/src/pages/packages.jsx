@@ -150,7 +150,7 @@ function PackagesDashboard() {
             });
 
             if (response.ok) {
-                setUiMessage("Package permanently deleted from registry.");
+                setUiMessage("Package archived. Payment history was preserved.");
                 fetchCatalog();
             }
         } catch (error) {
